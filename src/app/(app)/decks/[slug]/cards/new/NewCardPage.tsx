@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import CardForm from "@/components/forms/CardForm";
 import type { CardListItem } from "@/types/card";
-import type { DeckOption } from "@/types/deck";
 import type { LanguageRef } from "@/types/language";
 
 interface NewCardPageProps {
@@ -13,7 +12,6 @@ interface NewCardPageProps {
   deckName: string;
   deckSlug: string;
   deckLanguage: LanguageRef | null;
-  ancestors: DeckOption[];
 }
 
 /**
@@ -26,7 +24,6 @@ export default function NewCardPage({
   deckName,
   deckSlug,
   deckLanguage,
-  ancestors,
 }: NewCardPageProps) {
   const router = useRouter();
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -36,7 +33,7 @@ export default function NewCardPage({
       setToast({ type: "success", text: "Tarjeta guardada. Escribe la siguiente." });
     } else {
       setToast({ type: "success", text: "Tarjeta creada" });
-      router.push(`/decks/${card.deck.slug}/cards`);
+      router.push(`/decks/${card.deck.slug}`);
     }
 
     router.refresh();
@@ -49,14 +46,6 @@ export default function NewCardPage({
           <Link href="/decks" className="hover:underline">
             Mis mazos
           </Link>
-          {ancestors.map((ancestor) => (
-            <span key={ancestor.id} className="flex items-center gap-1">
-              <span>/</span>
-              <Link href={`/decks/${ancestor.slug}`} className="hover:underline">
-                {ancestor.name}
-              </Link>
-            </span>
-          ))}
           <span className="flex items-center gap-1">
             <span>/</span>
             <Link href={`/decks/${deckSlug}`} className="hover:underline">

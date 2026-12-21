@@ -3,7 +3,6 @@ import type { LanguageRef, LanguageView } from "@/types/language";
 export type { LanguageRef, LanguageView };
 
 export interface DeckStatsView {
-  /** Tarjetas propias del mazo (excluye sub-mazos), no suspendidas. */
   total: number;
   new: number;
   learning: number;
@@ -11,35 +10,8 @@ export interface DeckStatsView {
   dueToday: number;
 }
 
-export interface DeckAggregateView extends DeckStatsView {
-  /** Tarjetas del mazo y de todos sus descendientes. */
-  subdeckCount: number;
-}
-
-export interface DeckNode {
-  id: string;
-  parentDeckId: string | null;
-  name: string;
-  slug: string;
-  description: string | null;
-  /** Idioma del mazo; `null` si se borró del catálogo. */
-  language: LanguageRef | null;
-  isArchived: boolean;
-  createdAt: string;
-  updatedAt: string;
-  lastStudiedAt: string | null;
-  /** 1 = mazo raíz, 3 = profundidad máxima permitida. */
-  depth: number;
-  /** Indica si el mazo cumple los filtros de búsqueda/idioma activos. */
-  isMatch: boolean;
-  stats: DeckStatsView;
-  aggregate: DeckAggregateView;
-  children: DeckNode[];
-}
-
 export interface DeckSummary {
   id: string;
-  parentDeckId: string | null;
   name: string;
   slug: string;
   description: string | null;
@@ -48,9 +20,7 @@ export interface DeckSummary {
   createdAt: string;
   updatedAt: string;
   lastStudiedAt: string | null;
-  depth: number;
   stats: DeckStatsView;
-  aggregate: DeckAggregateView;
 }
 
 export interface DeckOption {
@@ -58,8 +28,6 @@ export interface DeckOption {
   name: string;
   slug: string;
   language: LanguageRef | null;
-  depth: number;
-  canHaveChildren: boolean;
 }
 
 export interface DeckListFilters {
@@ -72,22 +40,18 @@ export interface DeckListFilters {
 }
 
 export interface DeckListResult {
-  decks: DeckNode[];
+  decks: DeckSummary[];
   totalDecks: number;
   matchingDecks: number;
 }
 
 export interface DeckDeleteImpact {
-  deckCount: number;
   cardCount: number;
 }
 
 export interface DeckDetailResult {
   deck: DeckSummary;
-  ancestors: DeckOption[];
-  subDecks: DeckNode[];
   impact: DeckDeleteImpact;
-  canHaveChildren: boolean;
 }
 
 export interface ImportResult {

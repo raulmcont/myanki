@@ -31,7 +31,6 @@ export interface TransferDeck {
   languageCode?: string | null;
   isArchived?: boolean;
   cards: TransferCard[];
-  subdecks: TransferDeck[];
 }
 
 export interface JsonExportPayload {
@@ -131,14 +130,8 @@ export function serializeCsv(rows: CsvExportRow[]): string {
   return `${lines.join("\n")}\n`;
 }
 
-/** Aplana un mazo exportado (incluidos sub-mazos) a filas CSV con su ruta. */
-export function flattenTransferDeck(deck: TransferDeck, parentPath: string[] = []): CsvExportRow[] {
-  const path = [...parentPath, deck.name];
-
-  return [
-    ...deck.cards.map((card) => ({ deckPath: path.join(" / "), card })),
-    ...deck.subdecks.flatMap((subdeck) => flattenTransferDeck(subdeck, path)),
-  ];
+export function exportDeckRows(deck: TransferDeck): CsvExportRow[] {
+  return deck.cards.map(function (card) { return { deckPath: deck.name, card }; });
 }
 
 /**
@@ -235,12 +228,16 @@ function readDeckNode(raw: unknown, location: string): TransferDeck {
 
   const node = raw as Record<string, unknown>;
   const name = typeof node.name === "string" ? node.name.trim() : "";
-  const rawCards = Array.isArray(node.cards) ? node.cards : [];
-  const rawSubdecks = Array.isArray(node.subdecks)
-    ? node.subdecks
-    : Array.isArray(node.subDecks)
-      ? node.subDecks
-      : [];
+  const cards = Array.isArray(node.cards)
+    ? node.cards.map(function (card, index) { return normalizeCard(card, `tarjeta ${index + 1}`); })
+    : [];
+  // Conserva las tarjetas de los archivos antiguos en un único mazo.
+  const legacyDecks = Array.isArray(node.subdecks) ? node.subdecks : node.subDecks;
+  if (Array.isArray(legacyDecks)) {
+    for (const nested of legacyDecks) {
+      for (const card of readDeckNode(nested, "mazo").cards) cards.push(card);
+    }
+  }
 
   return {
     name: name.slice(0, MAX_DECK_NAME_LENGTH),
@@ -248,8 +245,7 @@ function readDeckNode(raw: unknown, location: string): TransferDeck {
     description: typeof node.description === "string" ? node.description : null,
     languageCode: typeof node.languageCode === "string" ? node.languageCode : null,
     isArchived: typeof node.isArchived === "boolean" ? node.isArchived : false,
-    cards: rawCards.map((card, index) => normalizeCard(card, `tarjeta ${index + 1}`)),
-    subdecks: rawSubdecks.map((subdeck, index) => readDeckNode(subdeck, `sub-mazo ${index + 1}`)),
+    cards,
   };
 }
 
@@ -291,10 +287,13 @@ export function parseJsonImport(text: string): JsonImportPayload {
     throw new DeckTransferError("El archivo JSON no contiene ningún mazo");
   }
 
-  const deck = readDeckNode(deckNode, "mazo");
-  const cards = Array.isArray(root.cards) ? root.cards.map((card, index) => normalizeCard(card, `tarjeta ${index + 1}`)) : deck.cards;
+  const deck = readDeckNode(
+    Array.isArray(root.cards) ? { ...deckNode, cards: root.cards } : deckNode,
+    "mazo"
+  );
+  const cards = deck.cards;
 
-  if (cards.length === 0 && deck.subdecks.length === 0) {
+  if (cards.length === 0) {
     throw new DeckTransferError("El archivo no contiene tarjetas");
   }
 

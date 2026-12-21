@@ -22,7 +22,6 @@ import {
   type AppliedSrsReviewAt,
   type SrsReviewCard,
 } from "@/lib/srs/apply";
-import { collectDeckBranchIds, computeDeckDepths } from "@/lib/decks/tree";
 import { addUtcDays, startOfUtcDay } from "@/lib/srs/dates";
 import {
   studyCardSelect,
@@ -169,21 +168,9 @@ export async function getStudyDeckCards(
     return view ? [view] : [];
   });
 
-  const tree = await prisma.deck.findMany({
-    where: { userId },
-    select: { id: true, parentDeckId: true },
-  });
-
-  const branchIds = [...collectDeckBranchIds(tree, input.deckId)];
-  const branchTotalCards = await prisma.card.count({
-    where: { userId, deckId: { in: branchIds }, isSuspended: false },
-  });
-
   return {
     cards,
     counts: countBuckets(cards.filter((card) => !card.isSuspended).map((card) => card.status)),
-    branchTotalCards,
-    subDeckCount: Math.max(0, branchIds.length - 1),
   };
 }
 
@@ -283,15 +270,13 @@ async function buildSessionState(session: StudySessionWithDeck): Promise<StudySe
 /* RF-001 / RF-002 / RF-024: iniciar una sesión                                */
 /* ------------------------------------------------------------------------- */
 
-/** Mazos a los que aplica la sesión: el elegido con sus sub-mazos, o todos (RF-001). */
 async function resolveDeckScope(
   userId: string,
   deckId: string | null,
-  includeSubdecks: boolean
 ): Promise<string[]> {
   const rows = await prisma.deck.findMany({
     where: { userId },
-    select: { id: true, parentDeckId: true },
+    select: { id: true },
   });
 
   if (rows.length === 0) {
@@ -306,7 +291,7 @@ async function resolveDeckScope(
     throw new Error("El mazo no existe");
   }
 
-  return includeSubdecks ? [...collectDeckBranchIds(rows, deckId)] : [deckId];
+  return [deckId];
 }
 
 /**
@@ -346,7 +331,7 @@ export async function startStudySession(
   input: StudyStartInput
 ): Promise<StudyStartResult> {
   const now = new Date();
-  const deckIds = await resolveDeckScope(userId, input.deckId, input.includeSubdecks);
+  const deckIds = await resolveDeckScope(userId, input.deckId);
 
   const candidates = await loadCandidates({ userId, deckIds });
   const queue = orderStudyQueue(candidates);
@@ -1076,7 +1061,6 @@ export async function getStudyOverview(
       id: true,
       name: true,
       slug: true,
-      parentDeckId: true,
       isArchived: true,
       lastStudiedAt: true,
       languageId: true,
@@ -1106,9 +1090,6 @@ export async function getStudyOverview(
     row.scheduling ? [{ deckId: row.deckId, status: row.scheduling.status }] : []
   );
 
-  // Las profundidades se calculan sobre todos los mazos: si no, un sub-mazo cuyo
-  // padre queda fuera del filtro aparecería como mazo raíz.
-  const depths = computeDeckDepths(decks);
   const perDeck = new Map<string, string[]>();
 
   for (const deck of decks) {
@@ -1140,7 +1121,6 @@ export async function getStudyOverview(
         id: deck.id,
         name: deck.name,
         slug: deck.slug,
-        depth: depths.get(deck.id) ?? 1,
         isArchived: deck.isArchived,
         language: deck.language,
         counts: countBuckets(statuses),
@@ -1148,18 +1128,10 @@ export async function getStudyOverview(
         lastStudiedAt: deck.lastStudiedAt ? deck.lastStudiedAt.toISOString() : null,
       };
     })
-    .sort((a, b) => a.depth - b.depth || a.name.localeCompare(b.name, "es"));
-
-  // Con mazo seleccionado, el bloque "Todos los mazos" se restringe a su rama para
-  // que la pantalla de inicio y el contador grande no se contradigan. El filtro de
-  // idioma se le aplica después, para no contar mazos que no se están mostrando.
-  const branchIds =
-    input.deckId && perDeck.has(input.deckId)
-      ? collectDeckBranchIds(decks, input.deckId)
-      : null;
+    .sort((a, b) => a.name.localeCompare(b.name, "es"));
 
   const scopeIds = visibleDecks
-    .filter((deck) => !branchIds || branchIds.has(deck.id))
+    .filter(function (deck) { return !input.deckId || deck.id === input.deckId; })
     .map((deck) => deck.id);
 
   const inScope = classified.filter((row) => scopeIds.includes(row.deckId));

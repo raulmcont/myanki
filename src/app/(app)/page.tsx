@@ -4,12 +4,18 @@ import { auth } from "@/auth";
 import HomePageData from "./HomePageData";
 import DashboardSkeleton from "@/components/layout/DashboardSkeleton";
 
-export default async function Home() {
+interface HomeProps {
+  searchParams: Promise<{ idioma?: string | string[] }>;
+}
+
+export default async function Home({ searchParams }: HomeProps) {
   const session = await auth();
 
   if (!session?.user) {
     redirect("/login");
   }
+
+  const { idioma } = await searchParams;
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -23,7 +29,7 @@ export default async function Home() {
       </header>
 
       <Suspense fallback={<DashboardSkeleton />}>
-        <HomePageData name={session.user.name ?? ""} />
+        <HomePageData languageId={typeof idioma === "string" ? idioma : ""} />
       </Suspense>
     </div>
   );

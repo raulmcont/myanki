@@ -10,7 +10,6 @@ import CardStatusBadge from "@/components/cards/CardStatusBadge";
 import { getCardTypeLabel } from "@/constants/cards";
 import { formatDate } from "@/lib/format";
 import type { CardDetail } from "@/types/card";
-import type { DeckOption } from "@/types/deck";
 import type { LanguageRef } from "@/types/language";
 
 interface EditCardPageProps {
@@ -18,7 +17,6 @@ interface EditCardPageProps {
   deckSlug: string;
   deckName: string;
   deckLanguage: LanguageRef | null;
-  ancestors: DeckOption[];
 }
 
 const RATING_LABELS: Record<string, string> = {
@@ -34,7 +32,6 @@ export default function EditCardPage({
   deckSlug,
   deckName,
   deckLanguage,
-  ancestors,
 }: EditCardPageProps) {
   const router = useRouter();
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
@@ -48,14 +45,14 @@ export default function EditCardPage({
 
   function handleDeleted() {
     setIsDeleteOpen(false);
-    router.push(`/decks/${deckSlug}/cards`);
+    router.push(`/decks/${deckSlug}`);
     router.refresh();
   }
 
   function handleMoved() {
     setIsMoveOpen(false);
     // Al moverla la tarjeta sale de este mazo, así que la lista vuelve al listado.
-    router.push(`/decks/${deckSlug}/cards`);
+    router.push(`/decks/${deckSlug}`);
     router.refresh();
   }
 
@@ -66,17 +63,9 @@ export default function EditCardPage({
           <Link href="/decks" className="hover:underline">
             Mis mazos
           </Link>
-          {ancestors.map((ancestor) => (
-            <span key={ancestor.id} className="flex items-center gap-1">
-              <span>/</span>
-              <Link href={`/decks/${ancestor.slug}`} className="hover:underline">
-                {ancestor.name}
-              </Link>
-            </span>
-          ))}
           <span className="flex items-center gap-1">
             <span>/</span>
-            <Link href={`/decks/${deckSlug}/cards`} className="hover:underline">
+            <Link href={`/decks/${deckSlug}`} className="hover:underline">
               {deckName}
             </Link>
           </span>
@@ -117,7 +106,7 @@ export default function EditCardPage({
             isSuspended: card.isSuspended,
           }}
           onSuccess={handleSaved}
-          onCancel={() => router.push(`/decks/${deckSlug}/cards`)}
+          onCancel={() => router.push(`/decks/${deckSlug}`)}
         />
       </div>
 

@@ -151,7 +151,7 @@ export default function MoveCardsModal({
               <option value="">— Selecciona un mazo —</option>
               {options.map((option) => (
                 <option key={option.id} value={option.id}>
-                  {`${"— ".repeat(Math.max(option.depth - 1, 0))}${option.name}`}
+                  {option.name}
                 </option>
               ))}
             </select>

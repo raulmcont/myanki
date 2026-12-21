@@ -8,8 +8,9 @@ export const MAX_EXTRA_FIELD_KEY_LENGTH = 40;
 export const MAX_EXTRA_FIELD_VALUE_LENGTH = 5_000;
 export const MAX_BATCH_CARDS = 500;
 export const MAX_SEARCH_LENGTH = 100;
-export const CARD_PAGE_SIZE = 20;
-export const CARD_PAGE_SIZES = [20, 50, 100] as const;
+/** Un tamaño de cero muestra el mazo completo. */
+export const CARD_PAGE_SIZE = 0;
+export const CARD_PAGE_SIZES = [CARD_PAGE_SIZE, 20, 50, 100] as const;
 export const MAX_MEDIA_URL_LENGTH = 500;
 
 export const cardTypeSchema = z.enum(CARD_TYPES, { error: "Selecciona un tipo de tarjeta válido" });

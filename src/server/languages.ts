@@ -82,23 +82,18 @@ export async function ensureUserLanguages(userId: string): Promise<LanguageView[
 
 /**
  * Resuelve el idioma de un mazo a partir de lo enviado por el formulario: el
- * elegido, el del mazo padre o el primero del catálogo. Los ids que no son del
+ * elegido o el primero del catálogo. Los ids que no son del
  * usuario se descartan para no poder colgar un mazo de un idioma ajeno.
  */
 export async function resolveDeckLanguageId(
   userId: string,
   languageId: string | undefined,
-  parentLanguageId: string | null
 ): Promise<string | null> {
   const languages = await ensureUserLanguages(userId);
   const available = new Set(languages.map((language) => language.id));
 
   if (languageId && available.has(languageId)) {
     return languageId;
-  }
-
-  if (parentLanguageId && available.has(parentLanguageId)) {
-    return parentLanguageId;
   }
 
   return languages[0]?.id ?? null;

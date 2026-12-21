@@ -9,7 +9,6 @@ import { formatNumber } from "@/lib/format";
 
 const launchFormSchema = z.object({
   deckId: z.string().uuid("Mazo no válido"),
-  includeSubdecks: z.boolean(),
   isCramMode: z.boolean(),
 });
 
@@ -18,12 +17,7 @@ const CHECKBOX_CLASS = "h-4 w-4 rounded border-border text-primary focus:ring-pr
 interface StudyDeckLaunchFormProps {
   deckId: string;
   deckName: string;
-  /** Tarjetas del mazo, sin sub-mazos. */
   cardCount: number;
-  /** Tarjetas del mazo y de sus sub-mazos. */
-  branchTotalCards: number;
-  subDeckCount: number;
-  hasSubDecks: boolean;
 }
 
 /**
@@ -36,9 +30,6 @@ export default function StudyDeckLaunchForm({
   deckId,
   deckName,
   cardCount,
-  branchTotalCards,
-  subDeckCount,
-  hasSubDecks,
 }: StudyDeckLaunchFormProps) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
@@ -58,7 +49,6 @@ export default function StudyDeckLaunchForm({
 
     const parsed = launchFormSchema.safeParse({
       deckId: String(formData.get("deckId") ?? ""),
-      includeSubdecks: formData.get("includeSubdecks") === "on",
       isCramMode: formData.get("isCramMode") === "on",
     });
 
@@ -82,11 +72,7 @@ export default function StudyDeckLaunchForm({
         // Sin tarjetas en la cola no hay sesión: solo se avisa para que el usuario
         // sepa que tiene que añadir tarjetas al mazo.
         if (result[0].isEmpty || !result[0].session) {
-          setError(
-            hasSubDecks
-              ? "No hay tarjetas que estudiar en este mazo ni en sus sub-mazos."
-              : "Este mazo todavía no tiene tarjetas."
-          );
+        setError("Este mazo todavía no tiene tarjetas para estudiar.");
           return;
         }
 
@@ -117,25 +103,13 @@ export default function StudyDeckLaunchForm({
       <div>
         <h2 className="text-sm font-semibold text-primary">Estudiar {deckName}</h2>
         <p className="mt-1 text-sm text-secondary-foreground">
-          {formatNumber(hasSubDecks ? branchTotalCards : cardCount)} tarjeta
-          {(hasSubDecks ? branchTotalCards : cardCount) === 1 ? "" : "s"} en esta sesión, empezando por
+          {formatNumber(cardCount)} tarjeta
+          {cardCount === 1 ? "" : "s"} en esta sesión, empezando por
           las que menos has estudiado. Sin límite de sesiones ni de tarjetas.
         </p>
       </div>
 
       <div className="flex flex-wrap gap-6">
-        {hasSubDecks && (
-          <label className="flex items-center gap-2 text-sm text-primary">
-            <input
-              type="checkbox"
-              name="includeSubdecks"
-              defaultChecked
-              className={CHECKBOX_CLASS}
-            />
-            Incluir los {formatNumber(subDeckCount)} sub-mazo{subDeckCount === 1 ? "" : "s"}
-          </label>
-        )}
-
         <label className="flex items-center gap-2 text-sm text-primary">
           <input type="checkbox" name="isCramMode" className={CHECKBOX_CLASS} />
           Modo repaso (no cambia las fechas)

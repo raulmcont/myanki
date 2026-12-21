@@ -375,14 +375,14 @@ export default function CardList({
             type="checkbox"
             checked={allSelected}
             onChange={() => setSelectedIds(allSelected ? new Set() : new Set(pageIds))}
-            aria-label="Seleccionar todas las tarjetas de esta página"
+            aria-label="Seleccionar todas las tarjetas de la lista"
             className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
           />
-          Seleccionar página
+          Seleccionar todas las visibles
         </label>
 
         <span className="text-xs text-secondary-foreground">
-          {cards.length} tarjeta{cards.length === 1 ? "" : "s"} en esta página
+          {cards.length} tarjeta{cards.length === 1 ? "" : "s"} en la lista
         </span>
       </div>
 

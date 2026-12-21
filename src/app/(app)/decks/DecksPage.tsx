@@ -6,11 +6,11 @@ import { useRouter } from "next/navigation";
 import DeckFilters from "@/components/decks/DeckFilters";
 import DeckList from "@/components/decks/DeckList";
 import ImportCardsDialog from "@/components/decks/ImportCardsDialog";
-import type { DeckListFilters, DeckNode, ImportResult } from "@/types/deck";
+import type { DeckListFilters, DeckSummary, ImportResult } from "@/types/deck";
 import type { LanguageView } from "@/types/language";
 
 interface DecksPageProps {
-  decks: DeckNode[];
+  decks: DeckSummary[];
   filters: DeckListFilters;
   languages: LanguageView[];
   totalDecks: number;
@@ -43,7 +43,7 @@ export default function DecksPage({
         <div className="space-y-1">
           <h1 className="text-2xl font-bold text-primary sm:text-3xl">Mis mazos</h1>
           <p className="text-sm text-secondary-foreground">
-            Organiza tus mazos por idioma y jerarquía, con sus estadísticas de estudio.
+            Organiza tus mazos por idioma y consulta sus estadísticas de estudio.
           </p>
         </div>
 

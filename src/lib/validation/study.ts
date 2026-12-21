@@ -22,8 +22,6 @@ export const studyDeckIdSchema = z
  */
 export const studyStartInputSchema = z.object({
   deckId: studyDeckIdSchema,
-  /** Incluye las tarjetas de los sub-mazos del mazo seleccionado. */
-  includeSubdecks: z.boolean().default(true),
   isCramMode: z.boolean().default(false),
 });
 

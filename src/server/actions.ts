@@ -39,10 +39,6 @@ export const listDecksAction = createSafeAction({
   procedure: router.decks.list,
 });
 
-export const deckOptionsAction = createSafeAction({
-  procedure: router.decks.options,
-});
-
 export const createDeckAction = createSafeAction({
   procedure: router.decks.create,
 });

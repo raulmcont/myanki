@@ -73,8 +73,6 @@ export default function DeleteDeckDialog({
     }
   }
 
-  const subdeckCount = impact ? Math.max(impact.deckCount - 1, 0) : 0;
-
   return (
     <Modal
       isOpen={isOpen}
@@ -113,14 +111,6 @@ export default function DeleteDeckDialog({
 
           {impact && (
             <ul className="space-y-1">
-              <li>
-                <strong>{formatNumber(impact.deckCount)}</strong> mazo
-                {impact.deckCount === 1 ? "" : "s"} (incluido este)
-              </li>
-              <li>
-                <strong>{formatNumber(subdeckCount)}</strong> sub-mazo
-                {subdeckCount === 1 ? "" : "s"} anidado{subdeckCount === 1 ? "" : "s"}
-              </li>
               <li>
                 <strong>{formatNumber(impact.cardCount)}</strong> tarjeta
                 {impact.cardCount === 1 ? "" : "s"} y su historial de estudio

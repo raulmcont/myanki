@@ -72,17 +72,6 @@ async function main(): Promise<void> {
     select: { id: true },
   });
 
-  const subDeck = await prisma.deck.create({
-    data: {
-      userId: USER_ID,
-      parentDeckId: deck.id,
-      name: `__study_check_sub_${suffix}`,
-      languageId: language.id,
-      slug: `study-check-sub-${suffix}`,
-    },
-    select: { id: true },
-  });
-
   async function createCard(overrides: {
     deckId?: string;
     front: string;
@@ -115,7 +104,7 @@ async function main(): Promise<void> {
 
   const cardA = await createCard({ front: "Estudio A" });
   const cardB = await createCard({ front: "Estudio B" });
-  const subCard = await createCard({ deckId: subDeck.id, front: "Estudio C (sub-mazo)" });
+  const cardC = await createCard({ front: "Estudio C" });
   // Vence dentro de 3 días: entra en la sesión igual que las demás, ya que la
   // cola no filtra por fecha de vencimiento.
   const futureCard = await createCard({
@@ -162,21 +151,20 @@ async function main(): Promise<void> {
       data: { maxNewCardsPerDay: 1, maxReviewsPerDay: 1 },
     });
 
-    console.log("--- GET /api/study/due (panel) ---");
+    const otherDeck = await createDeck("__study_check_other");
+    const otherCard = await createCard({ deckId: otherDeck.id, front: "Otro mazo" });
+    console.log("--- Panel de estudio ---");
     const overview = await getStudyOverview(USER_ID, {});
     const deckOption = overview.decks.find((item) => item.id === deck.id);
     ok("el mazo aparece en el panel", deckOption !== undefined);
-    check("nuevas del mazo (sin sub-mazos)", deckOption?.counts.new, 2);
-    check("total de tarjetas del mazo", deckOption?.totalCards, 3);
-    check("pendientes de la rama con sub-mazos", await countBranchNew(overview, deck.id), 3);
+    check("nuevas del mazo", deckOption?.counts.new, 3);
+    check("total de tarjetas del mazo", deckOption?.totalCards, 4);
     check("sin sesión reanudable", overview.resumable, null);
 
     console.log("--- RF-024: listado de tarjetas del mazo ---");
     const deckCards = await getStudyDeckCards(USER_ID, { deckId: deck.id });
-    check("el listado trae las tarjetas del mazo", deckCards.cards.length, 3);
-    check("recuento de nuevas del mazo", deckCards.counts.new, 2);
-    check("las tarjetas del sub-mazo se cuentan aparte", deckCards.branchTotalCards, 4);
-    check("detecta un sub-mazo", deckCards.subDeckCount, 1);
+    check("el listado trae las tarjetas del mazo", deckCards.cards.length, 4);
+    check("recuento de nuevas del mazo", deckCards.counts.new, 3);
     ok(
       "la tarjeta futura aparece en el listado",
       deckCards.cards.some((card) => card.id === futureCard.id)
@@ -185,21 +173,20 @@ async function main(): Promise<void> {
     console.log("--- POST /api/study/start: RF-001 / RF-002 ---");
     const started = await startStudySession(USER_ID, {
       deckId: deck.id,
-      includeSubdecks: true,
       isCramMode: false,
     });
     ok("la sesión se crea con tarjetas", started.session !== null);
-    check("cola = mazo + sub-mazo", started.queue.length, 4);
+    check("cola del mazo", started.queue.length, 4);
     check("incluye la tarjeta que aún no vence", started.queue.some((item) => item.cardId === futureCard.id), true);
-    check("incluye la tarjeta del sub-mazo", started.queue.some((item) => item.cardId === subCard.id), true);
+    check("excluye las tarjetas de otros mazos", started.queue.some(function (item) { return item.cardId === otherCard.id; }), false);
     check("contador de nuevas", started.session?.counts.new, 3);
     check("contador de repasos", started.session?.counts.review, 1);
     const sessionId = started.session?.id as string;
 
     console.log("--- RF-019 / RF-020: pausar y reanudar ---");
-    const paused = await pauseStudySession(USER_ID, { sessionId, cardId: subCard.id });
+    const paused = await pauseStudySession(USER_ID, { sessionId, cardId: cardC.id });
     check("estado en pausa", paused.session.status, "paused");
-    check("tarjeta actual guardada", paused.session.currentCardId, subCard.id);
+    check("tarjeta actual guardada", paused.session.currentCardId, cardC.id);
 
     try {
       await reviewStudyCard(USER_ID, { sessionId, cardId: started.queue[0]?.cardId ?? cardA.id, rating: "good" });
@@ -210,12 +197,12 @@ async function main(): Promise<void> {
 
     const resumed = await resumeStudySession(USER_ID, { sessionId });
     check("estado activo tras reanudar", resumed.session.status, "active");
-    check("retoma la tarjeta pausada", resumed.queue[0]?.cardId, subCard.id);
+    check("retoma la tarjeta pausada", resumed.queue[0]?.cardId, cardC.id);
 
     console.log("--- POST /api/study/session/[id]/review: RF-013 / RF-025 ---");
     const first = await reviewStudyCard(USER_ID, {
       sessionId,
-      cardId: subCard.id,
+      cardId: cardC.id,
       rating: "good",
       timeSpentMs: 4200,
     });
@@ -242,21 +229,21 @@ async function main(): Promise<void> {
     check("estadística del día: good", dayStats.goodCount, 1);
 
     const schedulingAfterFirst = await prisma.cardScheduling.findUniqueOrThrow({
-      where: { cardId: subCard.id },
+      where: { cardId: cardC.id },
       select: { status: true, repetitions: true },
     });
     check("scheduling actualizado", schedulingAfterFirst.status, "learning");
     check("contador de estudios subido", schedulingAfterFirst.repetitions, 1);
     check(
       "historial de repasos",
-      await prisma.cardReview.count({ where: { cardId: subCard.id } }),
+      await prisma.cardReview.count({ where: { cardId: cardC.id } }),
       1
     );
 
     console.log("--- RF-020 / RF-021: recuperar la sesión ---");
     const restored = await getStudySession(USER_ID, sessionId);
     check("cola pendiente tras recargar", restored.queue.length, 3);
-    check("la tarjeta calificada sale de la cola", restored.queue.some((item) => item.cardId === subCard.id), false);
+    check("la tarjeta calificada sale de la cola", restored.queue.some((item) => item.cardId === cardC.id), false);
 
     console.log("--- RF-015 / RF-016: completar y resumir ---");
     await reviewStudyCard(USER_ID, { sessionId, cardId: cardA.id, rating: "good" });
@@ -277,11 +264,10 @@ async function main(): Promise<void> {
     console.log("--- Sin cupos: el mazo se puede volver a estudiar en el día ---");
     const again = await startStudySession(USER_ID, {
       deckId: deck.id,
-      includeSubdecks: true,
       isCramMode: false,
     });
     check("la segunda vuelta trae el mazo entero", again.queue.length, 4);
-    check("incluye las ya estudiadas hoy", again.queue.some((item) => item.cardId === subCard.id), true);
+    check("incluye las ya estudiadas hoy", again.queue.some((item) => item.cardId === cardC.id), true);
     await completeStudySession(USER_ID, { sessionId: again.session?.id as string });
 
     console.log("--- Orden: primero las menos estudiadas ---");
@@ -301,7 +287,6 @@ async function main(): Promise<void> {
     });
     const ordered = await startStudySession(USER_ID, {
       deckId: orderedDeck.id,
-      includeSubdecks: false,
       isCramMode: false,
     });
     check(
@@ -324,7 +309,6 @@ async function main(): Promise<void> {
     for (const attempt of [1, 2]) {
       const run = await startStudySession(USER_ID, {
         deckId: shuffleDeck.id,
-        includeSubdecks: false,
         isCramMode: false,
       });
 
@@ -339,7 +323,6 @@ async function main(): Promise<void> {
     const emptyDeck = await createDeck(`__study_check_empty_${suffix}`);
     const exhausted = await startStudySession(USER_ID, {
       deckId: emptyDeck.id,
-      includeSubdecks: false,
       isCramMode: false,
     });
     check("cola vacía", exhausted.isEmpty, true);
@@ -351,7 +334,6 @@ async function main(): Promise<void> {
     await createCard({ deckId: suspendedDeck.id, front: "Suspendida", isSuspended: true });
     const withoutSuspended = await startStudySession(USER_ID, {
       deckId: suspendedDeck.id,
-      includeSubdecks: false,
       isCramMode: false,
     });
     check("solo entra la tarjeta activa", withoutSuspended.queue.length, 1);
@@ -371,7 +353,6 @@ async function main(): Promise<void> {
     });
     const cram = await startStudySession(USER_ID, {
       deckId: deck.id,
-      includeSubdecks: true,
       isCramMode: true,
     });
     check("el cram trae el mazo entero", cram.queue.length, 4);
@@ -405,7 +386,6 @@ async function main(): Promise<void> {
     const batchCardB = await createCard({ deckId: batchDeck.id, front: "Lote B" });
     const batchStarted = await startStudySession(USER_ID, {
       deckId: batchDeck.id,
-      includeSubdecks: false,
       isCramMode: false,
     });
     const batchSessionId = batchStarted.session?.id as string;
@@ -496,7 +476,6 @@ async function main(): Promise<void> {
     console.log("--- El cram también se envía por lote y sin tocar el scheduling ---");
     const cramBatchStarted = await startStudySession(USER_ID, {
       deckId: batchDeck.id,
-      includeSubdecks: false,
       isCramMode: true,
     });
     const cramBatchSessionId = cramBatchStarted.session?.id as string;
@@ -538,7 +517,6 @@ async function main(): Promise<void> {
     ]);
     const mirrorStarted = await startStudySession(USER_ID, {
       deckId: mirrorDeck.id,
-      includeSubdecks: false,
       isCramMode: false,
     });
     const mirrorSessionId = mirrorStarted.session?.id as string;
@@ -645,8 +623,6 @@ async function main(): Promise<void> {
 
     console.log(`\n${checks - failures}/${checks} comprobaciones correctas`);
   } finally {
-    // El mazo padre arrastra en cascada el sub-mazo, sus tarjetas, las sesiones
-    // y las estadísticas del día, así que la limpieza no deja rastro.
     await prisma.deck.delete({ where: { id: deck.id } });
 
     for (const deckId of extraDeckIds) {
@@ -673,17 +649,6 @@ function startOfToday(): Date {
   const now = new Date();
 
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-}
-
-/** Nuevas pendientes del mazo según el panel, usando la rama del mazo. */
-async function countBranchNew(
-  overview: Awaited<ReturnType<typeof getStudyOverview>>,
-  deckId: string
-): Promise<number> {
-  const direct = overview.decks.find((item) => item.id === deckId);
-  const child = overview.decks.find((item) => item.name.includes("__study_check_sub"));
-
-  return (direct?.counts.new ?? 0) + (child?.counts.new ?? 0);
 }
 
 main()

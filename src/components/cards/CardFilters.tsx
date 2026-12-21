@@ -175,7 +175,7 @@ export default function CardFilters({
           >
             {CARD_PAGE_SIZES.map((size) => (
               <option key={size} value={size}>
-                {size}
+                {size === 0 ? "Todas" : size}
               </option>
             ))}
           </select>

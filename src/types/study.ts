@@ -200,13 +200,10 @@ export interface StudyDeckOption {
   id: string;
   name: string;
   slug: string;
-  /** Profundidad en la jerarquía, para sangrar el selector. */
-  depth: number;
   isArchived: boolean;
   /** Idioma del mazo, o `null` si se borró del catálogo. */
   language: LanguageRef | null;
   counts: StudyQueueCounts;
-  /** Tarjetas no suspendidas del mazo, sin contar los sub-mazos. */
   totalCards: number;
   /** Última vez que se estudió el mazo, o `null` si nunca. */
   lastStudiedAt: string | null;
@@ -266,12 +263,7 @@ export interface StudyDeckCardView {
 /** Listado completo de tarjetas de un mazo, para la pantalla de estudio. */
 export interface StudyDeckCardsResult {
   cards: StudyDeckCardView[];
-  /** Recuento por estado del mazo propio (ignora los sub-mazos). */
   counts: StudyQueueCounts;
-  /** Tarjetas no suspendidas del mazo y de todos sus sub-mazos. */
-  branchTotalCards: number;
-  /** Número de sub-mazos que se estudiarían junto al mazo. */
-  subDeckCount: number;
 }
 
 export interface StudyHistoryEntry {

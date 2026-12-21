@@ -1,20 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import BatchCardsDialog from "@/components/cards/BatchCardsDialog";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import DeckEditorModal from "@/components/decks/DeckEditorModal";
 import DeleteDeckDialog from "@/components/decks/DeleteDeckDialog";
 import ImportCardsDialog from "@/components/decks/ImportCardsDialog";
 import ExportDeckButtons from "@/components/decks/ExportDeckButtons";
-import { deckOptionsAction, listLanguagesAction, setDeckArchivedAction } from "@/server/actions";
+import { listLanguagesAction, setDeckArchivedAction } from "@/server/actions";
 import { getErrorMessage, isError, isSuccess } from "@/lib/orpc";
 import { formatDate, formatNumber } from "@/lib/format";
-import { MAX_DECK_DEPTH } from "@/lib/validation/deck";
 import type {
   DeckDeleteImpact,
-  DeckNode,
-  DeckOption,
   DeckSummary,
   ImportResult,
 } from "@/types/deck";
@@ -22,10 +20,8 @@ import type { LanguageView } from "@/types/language";
 
 interface DeckDetailPageProps {
   deck: DeckSummary;
-  ancestors: DeckOption[];
-  subDecks: DeckNode[];
   impact: DeckDeleteImpact;
-  canHaveChildren: boolean;
+  children: ReactNode;
 }
 
 interface StatCardProps {
@@ -47,32 +43,21 @@ function StatCard({ label, value, hint, accent = false }: StatCardProps) {
 
 export default function DeckDetailPage({
   deck,
-  ancestors,
-  subDecks,
   impact,
-  canHaveChildren,
+  children,
 }: DeckDetailPageProps) {
   const router = useRouter();
   const [isEditOpen, setIsEditOpen] = useState(false);
-  const [parentOptions, setParentOptions] = useState<DeckOption[]>([]);
   const [languages, setLanguages] = useState<LanguageView[]>([]);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [isBatchOpen, setIsBatchOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   async function handleOpenEdit() {
     setIsEditOpen(true);
-    const [optionsResult, languagesResult] = await Promise.all([
-      deckOptionsAction({ excludeDeckId: deck.id }),
-      listLanguagesAction(),
-    ]);
-
-    if (isSuccess(optionsResult)) {
-      setParentOptions(optionsResult[0].options);
-    } else if (isError(optionsResult)) {
-      setToast({ type: "error", text: optionsResult[1].message });
-    }
+    const languagesResult = await listLanguagesAction();
 
     if (isSuccess(languagesResult)) {
       setLanguages(languagesResult[0].languages);
@@ -115,6 +100,21 @@ export default function DeckDetailPage({
     router.refresh();
   }
 
+  function handleBatchCreated(batchResult: { created: number; failed: { line: number; message: string }[] }) {
+    setIsBatchOpen(false);
+
+    if (batchResult.failed.length > 0) {
+      setToast({
+        type: "error",
+        text: `${batchResult.created} creadas, ${batchResult.failed.length} línea(s) con errores.`,
+      });
+    } else {
+      setToast({ type: "success", text: `${batchResult.created} tarjetas creadas` });
+    }
+
+    router.refresh();
+  }
+
   function handleImported(result: ImportResult) {
     setIsImportOpen(false);
     setToast({
@@ -131,14 +131,6 @@ export default function DeckDetailPage({
           <Link href="/decks" className="hover:underline">
             Mis mazos
           </Link>
-          {ancestors.map((ancestor) => (
-            <span key={ancestor.id} className="flex items-center gap-1">
-              <span>/</span>
-              <Link href={`/decks/${ancestor.slug}`} className="hover:underline">
-                {ancestor.name}
-              </Link>
-            </span>
-          ))}
           <span className="flex items-center gap-1">
             <span>/</span>
             <span className="font-medium text-primary">{deck.name}</span>
@@ -159,9 +151,6 @@ export default function DeckDetailPage({
                   Archivado
                 </span>
               )}
-              <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary-foreground-foreground">
-                Nivel {deck.depth} de {MAX_DECK_DEPTH}
-              </span>
             </div>
 
             {deck.description && <p className="max-w-2xl text-sm text-secondary-foreground">{deck.description}</p>}
@@ -179,15 +168,6 @@ export default function DeckDetailPage({
               >
                 Estudiar
               </Link>
-
-              {canHaveChildren && (
-                <Link
-                  href={`/decks/new?parent=${deck.id}`}
-                  className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-primary transition-colors hover:bg-secondary"
-                >
-                  + Sub-mazo
-                </Link>
-              )}
 
               <button
                 type="button"
@@ -211,7 +191,7 @@ export default function DeckDetailPage({
                 type="button"
                 onClick={() => setIsDeleteOpen(true)}
                 disabled={isBusy}
-                title={`Se eliminarán ${formatNumber(impact.deckCount)} mazo(s) y ${formatNumber(impact.cardCount)} tarjeta(s)`}
+                title={`Se eliminarán este mazo y ${formatNumber(impact.cardCount)} tarjeta(s)`}
                 className="rounded-lg border border-red-300 px-3 py-1.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-50 disabled:opacity-50"
               >
                 Eliminar
@@ -226,12 +206,8 @@ export default function DeckDetailPage({
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           label="Tarjetas"
-          value={formatNumber(deck.aggregate.total)}
-          hint={
-            deck.aggregate.subdeckCount > 0
-              ? `Incluye ${formatNumber(deck.aggregate.subdeckCount)} sub-mazo(s)`
-              : "Solo este mazo"
-          }
+          value={formatNumber(impact.cardCount)}
+          hint="Incluye las suspendidas"
         />
         <StatCard
           label="Nuevas"
@@ -240,9 +216,9 @@ export default function DeckDetailPage({
         />
         <StatCard
           label="Pendientes hoy"
-          value={formatNumber(deck.aggregate.dueToday)}
+          value={formatNumber(deck.stats.dueToday)}
           hint="Repasos programados"
-          accent={deck.aggregate.dueToday > 0}
+          accent={deck.stats.dueToday > 0}
         />
         <StatCard
           label="Último estudio"
@@ -253,61 +229,15 @@ export default function DeckDetailPage({
 
       <section className="rounded-lg border border-border bg-background">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
-          <h2 className="text-sm font-semibold text-primary">
-            Sub-mazos ({subDecks.length})
-          </h2>
-          <button
-            type="button"
-            onClick={() => setIsImportOpen(true)}
-            className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-primary transition-colors hover:bg-secondary"
-          >
-            Importar tarjetas
-          </button>
-        </div>
-
-        {subDecks.length === 0 ? (
-          <p className="px-4 py-6 text-center text-sm text-secondary-foreground">
-            Este mazo todavía no tiene sub-mazos ni tarjetas importadas.
-          </p>
-        ) : (
-          <ul>
-            {subDecks.map((child) => (
-              <li key={child.id} className="border-b border-border last:border-b-0">
-                <Link
-                  href={`/decks/${child.slug}`}
-                  className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 transition-colors hover:bg-secondary"
-                >
-                  <span className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium text-primary">{child.name}</span>
-                    <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-secondary-foreground-foreground">
-                      {child.language
-                        ? `${child.language.flag ? `${child.language.flag} ` : ""}${child.language.name}`
-                        : "Sin idioma"}
-                    </span>
-                    {child.isArchived && (
-                      <span className="rounded-full bg-yellow-100 px-2 py-0.5 text-[11px] font-medium text-yellow-700">
-                        Archivado
-                      </span>
-                    )}
-                  </span>
-
-                  <span className="flex gap-4 text-xs text-secondary-foreground">
-                    <span>Tarjetas: {formatNumber(child.aggregate.total)}</span>
-                    <span>Hoy: {formatNumber(child.aggregate.dueToday)}</span>
-                    <span>Estudio: {formatDate(child.lastStudiedAt)}</span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="rounded-lg border border-border bg-background">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
           <h2 className="text-sm font-semibold text-primary">Tarjetas</h2>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={function () { setIsImportOpen(true); }} className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-primary hover:bg-secondary">
+              Importar tarjetas
+            </button>
+            <button type="button" onClick={function () { setIsBatchOpen(true); }} className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-primary hover:bg-secondary">
+              Crear en lote
+            </button>
             <Link
               href={`/study/deck/${deck.slug}`}
               className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-primary transition-colors hover:bg-secondary"
@@ -315,41 +245,27 @@ export default function DeckDetailPage({
               Estudiar este mazo
             </Link>
             <Link
-              href={`/decks/${deck.slug}/cards`}
+              href={`/decks/${deck.slug}/cards/new`}
               className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
             >
-              Gestionar tarjetas
+              Añadir tarjeta
             </Link>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-4">
-          <span className="text-sm text-secondary-foreground">
-            Total:{" "}
-            <strong className="font-semibold text-primary">{formatNumber(deck.stats.total)}</strong>
-          </span>
-          <span className="text-sm text-secondary-foreground">
-            Nuevas:{" "}
-            <strong className="font-semibold text-primary">{formatNumber(deck.stats.new)}</strong>
-          </span>
-          <span className="text-sm text-secondary-foreground">
-            Aprendidas:{" "}
-            <strong className="font-semibold text-primary">{formatNumber(deck.stats.review)}</strong>
-          </span>
-          <span className="text-sm text-secondary-foreground">
-            Pendientes hoy:{" "}
-            <strong className={`font-semibold ${deck.aggregate.dueToday > 0 ? "text-blue-600" : "text-primary"}`}>
-              {formatNumber(deck.aggregate.dueToday)}
-            </strong>
-          </span>
-
-          {deck.stats.total === 0 && (
-            <span className="w-full text-sm text-secondary-foreground">
-              Este mazo aún no tiene tarjetas propias. Crea la primera o importa un archivo JSON/CSV.
-            </span>
-          )}
-        </div>
+        <div className="p-4">{children}</div>
       </section>
+
+      {isBatchOpen && (
+        <BatchCardsDialog
+          isOpen
+          deckId={deck.id}
+          deckName={deck.name}
+          deckLanguage={deck.language}
+          onClose={function () { setIsBatchOpen(false); }}
+          onCreated={handleBatchCreated}
+        />
+      )}
 
       {isEditOpen && (
         <DeckEditorModal
@@ -361,9 +277,7 @@ export default function DeckDetailPage({
             name: deck.name,
             description: deck.description ?? "",
             languageId: deck.language?.id ?? "",
-            parentDeckId: deck.parentDeckId ?? "",
           }}
-          parentOptions={parentOptions}
           languages={languages}
           onClose={() => setIsEditOpen(false)}
           onSaved={handleSaved}

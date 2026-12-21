@@ -19,7 +19,7 @@ export default async function DeckStudyRoute({ params }: DeckStudyRouteProps) {
 
   return (
     <Suspense fallback={<DashboardSkeleton cards={4} />}>
-      <DeckStudyPageData deck={detail.deck} ancestors={detail.ancestors} />
+      <DeckStudyPageData deck={detail.deck} />
     </Suspense>
   );
 }

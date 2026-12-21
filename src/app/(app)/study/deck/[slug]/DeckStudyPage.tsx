@@ -5,11 +5,10 @@ import StudyDeckCardList from "@/components/study/StudyDeckCardList";
 import StudyDeckLaunchForm from "@/components/forms/StudyDeckLaunchForm";
 import { formatDate, formatNumber } from "@/lib/format";
 import type { StudyDeckCardsResult } from "@/types/study";
-import type { DeckSummary, DeckOption } from "@/types/deck";
+import type { DeckSummary } from "@/types/deck";
 
 interface DeckStudyPageProps {
   deck: DeckSummary;
-  ancestors: DeckOption[];
   cards: StudyDeckCardsResult;
 }
 
@@ -35,8 +34,7 @@ function StatCard({ label, value, hint, accent = false }: StatCardProps) {
  * desde aquí, el arranque de la sesión. La sesión no tiene límite, así que esta
  * misma pantalla sirve para repetir el mazo cuantas veces se quiera.
  */
-export default function DeckStudyPage({ deck, ancestors, cards }: DeckStudyPageProps) {
-  const hasSubDecks = cards.subDeckCount > 0;
+export default function DeckStudyPage({ deck, cards }: DeckStudyPageProps) {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -45,14 +43,6 @@ export default function DeckStudyPage({ deck, ancestors, cards }: DeckStudyPageP
           <Link href="/study" className="hover:underline">
             Estudio
           </Link>
-          {ancestors.map((ancestor) => (
-            <span key={ancestor.id} className="flex items-center gap-1">
-              <span>/</span>
-              <Link href={`/study/deck/${ancestor.slug}`} className="hover:underline">
-                {ancestor.name}
-              </Link>
-            </span>
-          ))}
           <span className="flex items-center gap-1">
             <span>/</span>
             <span className="font-medium text-primary">{deck.name}</span>
@@ -71,7 +61,7 @@ export default function DeckStudyPage({ deck, ancestors, cards }: DeckStudyPageP
           </div>
 
           <Link
-            href={`/decks/${deck.slug}/cards`}
+            href={`/decks/${deck.slug}`}
             className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-primary transition-colors hover:bg-secondary"
           >
             Gestionar tarjetas
@@ -82,12 +72,8 @@ export default function DeckStudyPage({ deck, ancestors, cards }: DeckStudyPageP
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           label="Tarjetas"
-          value={formatNumber(hasSubDecks ? cards.branchTotalCards : deck.stats.total)}
-          hint={
-            hasSubDecks
-              ? `${formatNumber(deck.stats.total)} del mazo y ${formatNumber(cards.subDeckCount)} sub-mazo(s)`
-              : "Solo este mazo"
-          }
+          value={formatNumber(deck.stats.total)}
+          hint="Tarjetas activas"
         />
         <StatCard
           label="Nuevas"
@@ -111,9 +97,6 @@ export default function DeckStudyPage({ deck, ancestors, cards }: DeckStudyPageP
         deckId={deck.id}
         deckName={deck.name}
         cardCount={deck.stats.total}
-        branchTotalCards={cards.branchTotalCards}
-        subDeckCount={cards.subDeckCount}
-        hasSubDecks={hasSubDecks}
       />
 
       <StudyDeckCardList cards={cards.cards} />

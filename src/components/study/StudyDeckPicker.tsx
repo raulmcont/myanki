@@ -21,7 +21,6 @@ function DeckEntry({ deck }: { deck: StudyDeckOption }) {
           <p className="flex flex-wrap items-center gap-2">
             <span
               className="font-semibold text-primary"
-              style={{ paddingLeft: `${(deck.depth - 1) * 0.75}rem` }}
             >
               {deck.name}
             </span>

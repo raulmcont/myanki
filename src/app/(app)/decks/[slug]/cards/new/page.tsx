@@ -21,7 +21,6 @@ export default async function NewCardRoute({ params }: NewCardRouteProps) {
       deckName={detail.deck.name}
       deckSlug={detail.deck.slug}
       deckLanguage={detail.deck.language}
-      ancestors={detail.ancestors}
     />
   );
 }

@@ -1,8 +1,6 @@
 import { z } from "zod";
 import { languageIdSchema } from "@/lib/validation/language";
 
-/** Profundidad máxima de la jerarquía: raíz (1) + 2 niveles de sub-mazos. */
-export const MAX_DECK_DEPTH = 3;
 export const MAX_DECK_NAME_LENGTH = 100;
 export const MAX_DECK_DESCRIPTION_LENGTH = 500;
 export const MAX_IMPORT_LENGTH = 2_000_000;
@@ -43,7 +41,6 @@ export const deckCreateInputSchema = z.object({
   name: deckNameSchema,
   description: deckDescriptionSchema.optional(),
   languageId: languageIdSchema.nullish(),
-  parentDeckId: z.string().uuid("Identificador de mazo padre no válido").nullish(),
 });
 
 export const deckUpdateInputSchema = z.object({
@@ -51,7 +48,6 @@ export const deckUpdateInputSchema = z.object({
   name: deckNameSchema.optional(),
   description: deckDescriptionSchema.optional(),
   languageId: languageIdSchema.nullish(),
-  parentDeckId: z.string().uuid("Identificador de mazo padre no válido").nullish(),
 });
 
 export const deckIdInputSchema = z.object({
@@ -60,10 +56,6 @@ export const deckIdInputSchema = z.object({
 
 export const deckSlugInputSchema = z.object({
   slug: z.string().trim().min(1, "Mazo no encontrado").max(120),
-});
-
-export const deckOptionsInputSchema = z.object({
-  excludeDeckId: z.string().uuid().optional(),
 });
 
 export const deckArchiveInputSchema = z.object({

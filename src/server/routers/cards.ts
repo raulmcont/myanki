@@ -5,7 +5,6 @@ import { deleteMedia, saveMedia } from "@/lib/storage";
 import { hasCloze } from "@/lib/cards/cloze";
 import { parseBatchCards } from "@/lib/cards/batch";
 import { buildCardListWhere, buildCardOrderBy } from "@/lib/cards/query";
-import { computeDeckDepths } from "@/lib/decks/tree";
 import { extraFieldsToJson, normalizeExtraFields } from "@/lib/cards/extra-fields";
 import { emptyStatusCounts, toCardListItem } from "@/lib/cards/serialize";
 import {
@@ -200,7 +199,7 @@ export const cardsRouter = {
           select: cardSelect,
           orderBy: buildCardOrderBy(input.sort, input.order),
           skip: (input.page - 1) * input.pageSize,
-          take: input.pageSize,
+          take: input.pageSize || undefined,
         }),
         prisma.card.count({ where }),
         loadStatusCounts(userId, input.deckId),
@@ -210,9 +209,9 @@ export const cardsRouter = {
         cards: rows.map((row) => toCardListItem(row, normalizeExtraFields)),
         deckTotalCards: statusCounts.deckTotalCards,
         totalCards,
-        page: input.page,
+        page: input.pageSize ? input.page : 1,
         pageSize: input.pageSize,
-        totalPages: Math.max(Math.ceil(totalCards / input.pageSize), 1),
+        totalPages: input.pageSize ? Math.max(Math.ceil(totalCards / input.pageSize), 1) : 1,
         statusCounts: statusCounts.counts,
       };
     }),
@@ -260,12 +259,9 @@ export const cardsRouter = {
       id: true,
       name: true,
       slug: true,
-      parentDeckId: true,
       language: { select: { id: true, code: true, name: true, flag: true } },
     },
       });
-
-      const depths = computeDeckDepths(rows);
 
       return {
         options: rows
@@ -275,10 +271,8 @@ export const cardsRouter = {
             name: row.name,
             slug: row.slug,
             language: row.language,
-            depth: depths.get(row.id) ?? 1,
-            canHaveChildren: false,
           }))
-          .sort((a, b) => a.depth - b.depth || a.name.localeCompare(b.name, "es")),
+          .sort((a, b) => a.name.localeCompare(b.name, "es")),
       };
     }),
 

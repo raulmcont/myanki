@@ -122,7 +122,6 @@ model Language {
 model Deck {
   id             String  @id @default(uuid())
   userId         String
-  parentDeckId   String?
   name           String
   description    String?
   /// Idioma del mazo. `null` solo si el idioma se borró del catálogo.
@@ -134,16 +133,13 @@ model Deck {
   lastStudiedAt  DateTime?
 
   user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  parentDeck Deck?       @relation("DeckHierarchy", fields: [parentDeckId], references: [id], onDelete: Cascade)
-  childDecks Deck[]      @relation("DeckHierarchy")
   language   Language?   @relation(fields: [languageId], references: [id], onDelete: SetNull)
   cards      Card[]
   deckStats  DeckStats?
   studySessions StudySession[]
 
-  @@unique([userId, parentDeckId, slug])
+  @@unique([userId, slug])
   @@index([userId])
-  @@index([parentDeckId])
   @@index([languageId])
   @@map("decks")
 }

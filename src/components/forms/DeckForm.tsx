@@ -6,21 +6,19 @@ import { createDeckAction, updateDeckAction } from "@/server/actions";
 import { getErrorMessage, isError, isSuccess } from "@/lib/orpc";
 import { deckDescriptionSchema, deckNameSchema } from "@/lib/validation/deck";
 import { languageIdSchema } from "@/lib/validation/language";
-import type { DeckOption, DeckSummary } from "@/types/deck";
+import type { DeckSummary } from "@/types/deck";
 import type { LanguageView } from "@/types/language";
 
 const deckFormSchema = z.object({
   name: deckNameSchema,
   description: deckDescriptionSchema.optional(),
   languageId: z.string().trim().min(1, "Selecciona el idioma del mazo").refine((value) => languageIdSchema.safeParse(value).success, "Selecciona un idioma válido"),
-  parentDeckId: z.union([z.literal(""), z.string().uuid("Selecciona un mazo padre válido")]),
 });
 
 export interface DeckFormValues {
   name: string;
   description: string;
   languageId: string;
-  parentDeckId: string;
 }
 
 export interface DeckFormInitialValues extends Partial<DeckFormValues> {
@@ -30,7 +28,6 @@ export interface DeckFormInitialValues extends Partial<DeckFormValues> {
 interface DeckFormProps {
   mode: "create" | "edit";
   initialValues?: DeckFormInitialValues;
-  parentOptions: DeckOption[];
   /** Catálogo de idiomas del usuario. */
   languages: LanguageView[];
   submitLabel?: string;
@@ -67,7 +64,6 @@ function FieldErrors({ errors, id }: FieldErrorsProps) {
 export default function DeckForm({
   mode,
   initialValues,
-  parentOptions,
   languages,
   submitLabel,
   onSuccess,
@@ -86,7 +82,6 @@ export default function DeckForm({
       name: String(formData.get("name") ?? ""),
       description: String(formData.get("description") ?? ""),
       languageId: String(formData.get("languageId") ?? ""),
-      parentDeckId: String(formData.get("parentDeckId") ?? ""),
     };
 
     const parsed = deckFormSchema.safeParse(values);
@@ -110,7 +105,6 @@ export default function DeckForm({
       name: parsed.data.name,
       description: parsed.data.description,
       languageId: parsed.data.languageId,
-      parentDeckId: parsed.data.parentDeckId === "" ? null : parsed.data.parentDeckId,
     };
 
     try {
@@ -202,31 +196,6 @@ export default function DeckForm({
           Los idiomas se gestionan en Ajustes → Idiomas.
         </p>
         <FieldErrors id="deck-language-errors" errors={fieldErrors.languageId} />
-      </div>
-
-      <div>
-        <label htmlFor="deck-parent" className={LABEL_CLASS}>
-          Mazo padre
-        </label>
-        <select
-          id="deck-parent"
-          name="parentDeckId"
-          defaultValue={initialValues?.parentDeckId ?? ""}
-          aria-invalid={hasError("parentDeckId")}
-          aria-describedby={hasError("parentDeckId") ? "deck-parent-errors" : undefined}
-          className={`mt-1 ${INPUT_CLASS} ${hasError("parentDeckId") ? ERROR_INPUT_CLASS : ""}`}
-        >
-          <option value="">— Sin mazo padre (nivel raíz) —</option>
-          {parentOptions.map((option) => (
-            <option key={option.id} value={option.id}>
-              {`${"— ".repeat(Math.max(option.depth - 1, 0))}${option.name}`}
-            </option>
-          ))}
-        </select>
-        <p className="mt-1 text-xs text-secondary-foreground">
-          La jerarquía admite un máximo de 3 niveles.
-        </p>
-        <FieldErrors id="deck-parent-errors" errors={fieldErrors.parentDeckId} />
       </div>
 
       <div className="flex flex-wrap items-center gap-3 pt-2">

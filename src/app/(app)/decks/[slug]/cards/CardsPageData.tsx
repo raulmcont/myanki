@@ -1,7 +1,6 @@
 import { serverClient } from "@/server/client";
 import CardsPage from "./CardsPage";
 import type { CardListFilters } from "@/types/card";
-import type { DeckOption } from "@/types/deck";
 import type { LanguageRef } from "@/types/language";
 
 export interface CardsPageDeck {
@@ -14,7 +13,6 @@ export interface CardsPageDeck {
 
 interface CardsPageDataProps {
   deck: CardsPageDeck;
-  ancestors: DeckOption[];
   filters: CardListFilters;
 }
 
@@ -23,7 +21,7 @@ interface CardsPageDataProps {
  * responder 404 si no existe) y aquí se lanzan las tarjetas con los filtros de la
  * query string, envueltos en el `<Suspense>` de la página.
  */
-export default async function CardsPageData({ deck, ancestors, filters }: CardsPageDataProps) {
+export default async function CardsPageData({ deck, filters }: CardsPageDataProps) {
   const result = await serverClient.cards.list({
     deckId: deck.id,
     search: filters.search ?? undefined,
@@ -34,5 +32,5 @@ export default async function CardsPageData({ deck, ancestors, filters }: CardsP
     pageSize: filters.pageSize,
   });
 
-  return <CardsPage result={result} filters={filters} deck={deck} ancestors={ancestors} />;
+  return <CardsPage result={result} filters={filters} deck={deck} />;
 }

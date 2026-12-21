@@ -6,18 +6,16 @@ import { useRouter } from "next/navigation";
 import DeckEditorModal from "@/components/decks/DeckEditorModal";
 import DeleteDeckDialog from "@/components/decks/DeleteDeckDialog";
 import {
-  deckOptionsAction,
   listLanguagesAction,
   setDeckArchivedAction,
 } from "@/server/actions";
 import { getErrorMessage, isError, isSuccess } from "@/lib/orpc";
 import { formatDate, formatNumber } from "@/lib/format";
-import { MAX_DECK_DEPTH } from "@/lib/validation/deck";
-import type { DeckNode, DeckOption } from "@/types/deck";
+import type { DeckSummary } from "@/types/deck";
 import type { LanguageView } from "@/types/language";
 
 interface DeckListProps {
-  decks: DeckNode[];
+  decks: DeckSummary[];
   hasSearch: boolean;
 }
 
@@ -27,61 +25,27 @@ interface Toast {
 }
 
 interface DeckRowProps {
-  deck: DeckNode;
-  collapsed: boolean;
-  onToggle: (deckId: string) => void;
-  onEdit: (deck: DeckNode) => void;
-  onDelete: (deck: DeckNode) => void;
-  onToggleArchive: (deck: DeckNode) => void;
+  deck: DeckSummary;
+  onEdit: (deck: DeckSummary) => void;
+  onDelete: (deck: DeckSummary) => void;
+  onToggleArchive: (deck: DeckSummary) => void;
   busyDeckId: string | null;
 }
 
 function DeckRow({
   deck,
-  collapsed,
-  onToggle,
   onEdit,
   onDelete,
   onToggleArchive,
   busyDeckId,
 }: DeckRowProps) {
-  const hasChildren = deck.children.length > 0;
   const isBusy = busyDeckId === deck.id;
-  const canAddChildren = deck.depth < MAX_DECK_DEPTH;
 
   return (
-    <>
       <li className="border-b border-border last:border-b-0">
         <div
-          className={`flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 transition-colors hover:bg-secondary ${
-            deck.isMatch ? "" : "opacity-60"
-          }`}
-          style={{ paddingLeft: `${12 + (deck.depth - 1) * 20}px` }}
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 transition-colors hover:bg-secondary"
         >
-          <button
-            type="button"
-            onClick={() => onToggle(deck.id)}
-            disabled={!hasChildren}
-            aria-label={hasChildren ? (collapsed ? "Desplegar sub-mazos" : "Plegar sub-mazos") : undefined}
-            aria-expanded={hasChildren ? !collapsed : undefined}
-            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded text-secondary-foreground transition-colors ${
-              hasChildren ? "hover:bg-accent hover:text-primary" : "invisible"
-            }`}
-          >
-            <svg
-              className={`h-4 w-4 transition-transform ${collapsed ? "" : "rotate-90"}`}
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="m9 6 6 6-6 6" />
-            </svg>
-          </button>
-
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <Link
@@ -103,11 +67,6 @@ function DeckRow({
                 </span>
               )}
 
-              {hasChildren && (
-                <span className="text-[11px] text-secondary-foreground">
-                  {deck.children.length} sub-mazo{deck.children.length === 1 ? "" : "s"}
-                </span>
-              )}
             </div>
 
             {deck.description && (
@@ -117,7 +76,7 @@ function DeckRow({
             <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-secondary-foreground">
               <span>
                 Tarjetas:{" "}
-                <strong className="font-semibold text-primary">{formatNumber(deck.aggregate.total)}</strong>
+                <strong className="font-semibold text-primary">{formatNumber(deck.stats.total)}</strong>
               </span>
               <span>
                 Nuevas: <strong className="font-semibold text-primary">{formatNumber(deck.stats.new)}</strong>
@@ -125,9 +84,9 @@ function DeckRow({
               <span>
                 Hoy:{" "}
                 <strong
-                  className={`font-semibold ${deck.aggregate.dueToday > 0 ? "text-blue-600" : "text-primary"}`}
+                  className={`font-semibold ${deck.stats.dueToday > 0 ? "text-blue-600" : "text-primary"}`}
                 >
-                  {formatNumber(deck.aggregate.dueToday)}
+                  {formatNumber(deck.stats.dueToday)}
                 </strong>
               </span>
               <span>Último estudio: {formatDate(deck.lastStudiedAt)}</span>
@@ -135,14 +94,6 @@ function DeckRow({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            {canAddChildren && (
-              <Link
-                href={`/decks/new?parent=${deck.id}`}
-                className="rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-secondary"
-              >
-                + Sub-mazo
-              </Link>
-            )}
 
             <button
               type="button"
@@ -173,31 +124,13 @@ function DeckRow({
           </div>
         </div>
       </li>
-
-      {hasChildren &&
-        !collapsed &&
-        deck.children.map((child) => (
-          <DeckRow
-            key={child.id}
-            deck={child}
-            collapsed={collapsed}
-            onToggle={onToggle}
-            onEdit={onEdit}
-            onDelete={onDelete}
-            onToggleArchive={onToggleArchive}
-            busyDeckId={busyDeckId}
-          />
-        ))}
-    </>
   );
 }
 
 export default function DeckList({ decks, hasSearch }: DeckListProps) {
   const router = useRouter();
-  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
-  const [editingDeck, setEditingDeck] = useState<DeckNode | null>(null);
-  const [editingOptions, setEditingOptions] = useState<DeckOption[]>([]);
-  const [deleteTarget, setDeleteTarget] = useState<DeckNode | null>(null);
+  const [editingDeck, setEditingDeck] = useState<DeckSummary | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DeckSummary | null>(null);
   const [busyDeckId, setBusyDeckId] = useState<string | null>(null);
   const [languages, setLanguages] = useState<LanguageView[]>([]);
   const [toast, setToast] = useState<Toast | null>(null);
@@ -222,32 +155,11 @@ export default function DeckList({ decks, hasSearch }: DeckListProps) {
     };
   }, []);
 
-  function handleToggle(deckId: string) {
-    setCollapsedIds((current) => {
-      const next = new Set(current);
-
-      if (next.has(deckId)) {
-        next.delete(deckId);
-      } else {
-        next.add(deckId);
-      }
-
-      return next;
-    });
-  }
-
-  async function handleEdit(deck: DeckNode) {
+  function handleEdit(deck: DeckSummary) {
     setEditingDeck(deck);
-    setEditingOptions([]);
-
-    const result = await deckOptionsAction({ excludeDeckId: deck.id });
-
-    if (isSuccess(result)) {
-      setEditingOptions(result[0].options);
-    }
   }
 
-  async function handleToggleArchive(deck: DeckNode) {
+  async function handleToggleArchive(deck: DeckSummary) {
     setBusyDeckId(deck.id);
 
     const result = await setDeckArchivedAction({ id: deck.id, isArchived: !deck.isArchived });
@@ -308,8 +220,6 @@ export default function DeckList({ decks, hasSearch }: DeckListProps) {
           <DeckRow
             key={deck.id}
             deck={deck}
-            collapsed={hasSearch ? false : collapsedIds.has(deck.id)}
-            onToggle={handleToggle}
             onEdit={handleEdit}
             onDelete={setDeleteTarget}
             onToggleArchive={handleToggleArchive}
@@ -328,9 +238,7 @@ export default function DeckList({ decks, hasSearch }: DeckListProps) {
             name: editingDeck.name,
             description: editingDeck.description ?? "",
             languageId: editingDeck.language?.id ?? "",
-            parentDeckId: editingDeck.parentDeckId ?? "",
           }}
-          parentOptions={editingOptions}
           languages={languages}
           onClose={() => setEditingDeck(null)}
           onSaved={(deck) => handleSaved(deck.name)}

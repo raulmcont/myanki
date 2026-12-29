@@ -26,7 +26,7 @@ export const deckDescriptionSchema = z
 export const deckSortSchema = z.enum(["name", "createdAt", "cards"]);
 export const deckSortOrderSchema = z.enum(["asc", "desc"]);
 export const duplicateStrategySchema = z.enum(["skip", "replace", "copy"]);
-export const exportFormatSchema = z.enum(["json", "csv"]);
+export const exportFormatSchema = z.enum(["json", "csv", "clipboard"]);
 export const importFormatSchema = z.enum(["json", "csv"]);
 
 export const deckListInputSchema = z.object({
@@ -66,6 +66,7 @@ export const deckArchiveInputSchema = z.object({
 export const deckExportInputSchema = z.object({
   id: z.string().uuid("Mazo no encontrado"),
   format: exportFormatSchema.default("json"),
+  leastPracticed: z.boolean().optional(),
 });
 
 export const deckImportInputSchema = z.object({

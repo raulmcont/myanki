@@ -9,53 +9,79 @@ interface ExportDeckButtonsProps {
   deckId: string;
 }
 
+const labels = {
+  json: "JSON",
+  csv: "CSV",
+  copy: "Copiar CSV",
+  least: "Copiar CSV de las menos practicadas",
+};
+
+type ExportMode = keyof typeof labels;
+
 export default function ExportDeckButtons({ deckId }: ExportDeckButtonsProps) {
-  const [isLoading, setIsLoading] = useState<"json" | "csv" | null>(null);
+  const [loading, setLoading] = useState<ExportMode | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
-  async function handleExport(format: "json" | "csv") {
-    setIsLoading(format);
+  async function handleExport(mode: ExportMode) {
+    setLoading(mode);
     setError(null);
+    setCopied(false);
 
-    const result = await exportDeckAction({ id: deckId, format });
+    try {
+      const result = await exportDeckAction({
+        id: deckId,
+        format: mode === "copy" || mode === "least" ? "clipboard" : mode,
+        leastPracticed: mode === "least",
+      });
+      if (isError(result)) {
+        setError(getErrorMessage(result[1].message, "No se pudo exportar el mazo"));
+        return;
+      }
 
-    setIsLoading(null);
-
-    if (isError(result)) {
-      setError(getErrorMessage(result[1].message, "No se pudo exportar el mazo"));
-      return;
+      const { fileName, mimeType, content } = result[0];
+      if (mode === "copy" || mode === "least") {
+        if (result[0].cardCount === 0) {
+          setError("El mazo no tiene tarjetas para copiar.");
+          return;
+        }
+        try {
+          await navigator.clipboard.writeText(content);
+          setCopied(true);
+        } catch {
+          setError("No se pudo copiar. Revisa los permisos del portapapeles.");
+        }
+      } else {
+        downloadFile(fileName, mimeType, content);
+      }
+    } catch {
+      setError("No se pudo exportar el mazo.");
+    } finally {
+      setLoading(null);
     }
-
-    downloadFile(result[0].fileName, result[0].mimeType, result[0].content);
   }
 
   return (
     <div className="flex flex-col items-end gap-1">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <span className="text-xs font-medium text-secondary-foreground">Exportar:</span>
-        <button
-          type="button"
-          onClick={() => handleExport("json")}
-          disabled={isLoading !== null}
-          className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-primary transition-colors hover:bg-secondary disabled:opacity-50"
-        >
-          {isLoading === "json" ? "Generando..." : "JSON"}
-        </button>
-        <button
-          type="button"
-          onClick={() => handleExport("csv")}
-          disabled={isLoading !== null}
-          className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-primary transition-colors hover:bg-secondary disabled:opacity-50"
-        >
-          {isLoading === "csv" ? "Generando..." : "CSV"}
-        </button>
+        {(Object.keys(labels) as ExportMode[]).map(function (mode) {
+          return (
+            <button
+              key={mode}
+              type="button"
+              title={mode === "least" ? "Incluye todas las tarjetas con el menor número de repasos" : undefined}
+              onClick={function () { void handleExport(mode); }}
+              disabled={loading !== null}
+              className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-primary transition-colors hover:bg-secondary disabled:opacity-50"
+            >
+              {loading === mode ? "Generando..." : labels[mode]}
+            </button>
+          );
+        })}
       </div>
-
-      {error && (
-        <p className="text-xs font-medium text-red-600" role="alert">
-          {error}
-        </p>
-      )}
+      {copied && <p role="status" className="text-xs text-primary">CSV copiado al portapapeles.</p>}
+      {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
     </div>
   );
 }

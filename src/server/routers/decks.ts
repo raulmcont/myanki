@@ -24,6 +24,7 @@ import {
 } from "@/lib/decks/list";
 import {
   DeckTransferError,
+  csvCell,
   exportDeckRows,
   parseCsvImport,
   parseJsonImport,
@@ -201,6 +202,7 @@ function toSummary(
 async function buildTransferDeck(
   userId: string,
   deckId: string,
+  leastPracticed = false,
 ): Promise<TransferDeck> {
   const deck = await prisma.deck.findFirst({
     where: { id: deckId, userId },
@@ -208,6 +210,7 @@ async function buildTransferDeck(
       ...deckSelect,
       cards: {
         select: {
+          _count: leastPracticed ? { select: { reviews: true } } : false,
           front: true,
           back: true,
           cardType: true,
@@ -225,6 +228,16 @@ async function buildTransferDeck(
     throw new Error("El mazo no existe");
   }
 
+  let cards = deck.cards;
+  if (leastPracticed) {
+    const minimum = cards.reduce(function (min, card) {
+      return Math.min(min, card._count.reviews);
+    }, Infinity);
+    cards = cards.filter(function (card) {
+      return card._count.reviews === minimum;
+    });
+  }
+
   return {
     name: deck.name,
     slug: deck.slug,
@@ -233,7 +246,7 @@ async function buildTransferDeck(
     // importar el mismo JSON en otro usuario con otro catálogo de idiomas.
     languageCode: deck.language?.code ?? null,
     isArchived: deck.isArchived,
-    cards: deck.cards,
+    cards,
   };
 }
 
@@ -404,15 +417,34 @@ export const decksRouter = {
   export: protectedProcedure
     .input(deckExportInputSchema)
     .handler(
-      async ({ input, context }): Promise<{ fileName: string; mimeType: string; content: string }> => {
+      async ({ input, context }): Promise<{ fileName: string; mimeType: string; content: string; cardCount?: number }> => {
         const deck = await getOwnedDeck(context.user.id, input.id);
-        const transferDeck = await buildTransferDeck(context.user.id, deck.id);
+        const transferDeck = await buildTransferDeck(
+          context.user.id, deck.id, input.format === "clipboard" && input.leastPracticed,
+        );
+
+        if (input.format === "clipboard") {
+          const frontLanguage = deck.language?.name ?? "Anverso";
+          // El mazo solo guarda el idioma del anverso.
+          const backLanguage = deck.language?.code === "es" ? "Inglés" : "Español";
+          const lines = [`${csvCell(frontLanguage)},${csvCell(backLanguage)}`];
+          for (const card of transferDeck.cards) {
+            lines.push(`${csvCell(card.front)},${csvCell(card.back)}`);
+          }
+          return {
+            fileName: `${deck.slug}.csv`,
+            mimeType: "text/csv;charset=utf-8",
+            cardCount: transferDeck.cards.length,
+            content: lines.join("\n"),
+          };
+        }
 
         if (input.format === "csv") {
           return {
             fileName: `${deck.slug}.csv`,
             mimeType: "text/csv;charset=utf-8",
             content: serializeCsv(exportDeckRows(transferDeck)),
+            cardCount: transferDeck.cards.length,
           };
         }
 

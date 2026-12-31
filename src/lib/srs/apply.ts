@@ -33,6 +33,7 @@ const schedulingSelect = {
 /** Subconjunto de `cards` que necesita el cálculo del scheduling. */
 const reviewCardSelect = {
   id: true,
+  uuid: true,
   deckId: true,
   isSuspended: true,
   scheduling: { select: schedulingSelect },
@@ -55,7 +56,7 @@ export interface AppliedSrsReviewAt extends AppliedSrsReview {
  * se crea con los valores por defecto de la spec en lugar de fallar.
  */
 export async function getOrCreateSrsSettings(
-  userId: string,
+  userId: number,
   client: SrsDbClient = prisma
 ): Promise<SrsSettingsRow> {
   const existing = await client.srsSettings.findUnique({ where: { userId } });
@@ -68,12 +69,12 @@ export async function getOrCreateSrsSettings(
 }
 
 /** Configuración efectiva del planificador a partir de la fila de `srs_settings`. */
-export async function loadSrsScheduleSettings(userId: string): Promise<SrsScheduleSettings> {
+export async function loadSrsScheduleSettings(userId: number): Promise<SrsScheduleSettings> {
   return toSrsScheduleSettings(await getOrCreateSrsSettings(userId));
 }
 
 export interface ApplySrsReviewParams {
-  userId: string;
+  userId: number;
   cardId: string;
   rating: SrsRating;
   /** Milisegundos que el usuario tardó en responder; se guarda en `card_reviews`. */
@@ -91,7 +92,7 @@ export interface ApplySrsReviewParams {
 
 export interface AppliedSrsReview {
   cardId: string;
-  deckId: string;
+  deckId: number;
   status: CardStatus;
   /** Estado del SRS antes de aplicar la calificación: lo usa `daily_study_stats` (RF-003). */
   previousStatus: CardStatus;
@@ -127,7 +128,7 @@ export async function applySrsReview(params: ApplySrsReviewParams): Promise<Appl
   // pertenece a nadie, `getOrCreateSrsSettings` intentaría crear una fila huérfana
   // y la base de datos rechazaría el `INSERT` en lugar de devolver un error claro.
   const card = await client.card.findFirst({
-    where: { id: cardId, userId },
+    where: { uuid: cardId, userId },
     select: reviewCardSelect,
   });
 
@@ -209,7 +210,7 @@ function assertReviewable(card: Pick<SrsReviewCard, "isSuspended">): void {
 }
 
 function reviewFromState(
-  card: Pick<SrsReviewCard, "id" | "deckId">,
+  card: Pick<SrsReviewCard, "uuid" | "deckId">,
   state: SrsScheduleState,
   rating: SrsRating,
   settings: SrsScheduleSettings,
@@ -218,7 +219,7 @@ function reviewFromState(
   const result = scheduleWithLabel(state, rating, settings, now);
 
   return {
-    cardId: card.id,
+    cardId: card.uuid,
     deckId: card.deckId,
     status: result.status,
     previousStatus: state.status,
@@ -259,12 +260,12 @@ function toNextSrsScheduleState(previous: AppliedSrsReviewAt, now: Date): SrsSch
  * idas a la base de datos por el número de tarjetas de la sesión.
  */
 export function loadSrsReviewCards(
-  userId: string,
+  userId: number,
   cardIds: string[],
   client: SrsDbClient = prisma
 ): Promise<SrsReviewCard[]> {
   return client.card.findMany({
-    where: { userId, id: { in: cardIds } },
+    where: { userId, uuid: { in: cardIds } },
     select: reviewCardSelect,
   });
 }
@@ -272,7 +273,7 @@ export function loadSrsReviewCards(
 /** Escribe en `card_scheduling` el resultado que devuelve `computeSrsReview`. */
 export async function writeSrsReviewSchedule(
   client: SrsDbClient,
-  cardId: string,
+  cardId: number,
   review: AppliedSrsReview,
   reviewedAt: Date
 ): Promise<void> {
@@ -292,8 +293,8 @@ export async function writeSrsReviewSchedule(
 
 /** Fila de `card_reviews` que corresponde a una calificación ya calculada. */
 export function toSrsReviewRecord(
-  userId: string,
-  cardId: string,
+  userId: number,
+  cardId: number,
   review: AppliedSrsReview,
   rating: SrsRating,
   timeSpentMs: number | null,
@@ -321,7 +322,7 @@ export function toSrsReviewRecord(
  */
 export async function touchDecksStudied(
   client: SrsDbClient,
-  deckIds: string[],
+  deckIds: number[],
   now: Date
 ): Promise<void> {
   for (const deckId of deckIds) {

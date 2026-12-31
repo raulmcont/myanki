@@ -10,7 +10,8 @@ import type { LanguageView } from "@/types/language";
  * autenticación de Next.js.
  */
 
-const languageSelect = {
+export const languageSelect = {
+  uuid: true,
   id: true,
   code: true,
   name: true,
@@ -20,7 +21,8 @@ const languageSelect = {
 } as const;
 
 type LanguageRow = {
-  id: string;
+  id: number;
+  uuid: string;
   code: string;
   name: string;
   flag: string | null;
@@ -30,7 +32,7 @@ type LanguageRow = {
 
 export function toLanguageView(row: LanguageRow): LanguageView {
   return {
-    id: row.id,
+    id: row.uuid,
     code: row.code,
     name: row.name,
     flag: row.flag,
@@ -55,7 +57,7 @@ function defaultLanguageSeed() {
  * Es idempotente y se llama también desde las lecturas: una cuenta creada antes de
  * que existiera la tabla no puede quedarse sin opciones en los selectores.
  */
-export async function ensureUserLanguages(userId: string): Promise<LanguageView[]> {
+export async function loadLanguages(userId: number): Promise<LanguageRow[]> {
   const existing = await prisma.language.findMany({
     where: { userId },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
@@ -63,7 +65,7 @@ export async function ensureUserLanguages(userId: string): Promise<LanguageView[
   });
 
   if (existing.length > 0) {
-    return existing.map(toLanguageView);
+    return existing;
   }
 
   const seeds = defaultLanguageSeed();
@@ -77,7 +79,11 @@ export async function ensureUserLanguages(userId: string): Promise<LanguageView[
     )
   );
 
-  return created.map(toLanguageView);
+  return created;
+}
+
+export async function ensureUserLanguages(userId: number): Promise<LanguageView[]> {
+  return (await loadLanguages(userId)).map(toLanguageView);
 }
 
 /**
@@ -86,17 +92,14 @@ export async function ensureUserLanguages(userId: string): Promise<LanguageView[
  * usuario se descartan para no poder colgar un mazo de un idioma ajeno.
  */
 export async function resolveDeckLanguageId(
-  userId: string,
+  userId: number,
   languageId: string | undefined,
-): Promise<string | null> {
-  const languages = await ensureUserLanguages(userId);
-  const available = new Set(languages.map((language) => language.id));
-
-  if (languageId && available.has(languageId)) {
-    return languageId;
-  }
-
-  return languages[0]?.id ?? null;
+): Promise<number | null> {
+  const languages = await loadLanguages(userId);
+  const selected = languages.find(function (language) {
+    return language.uuid === languageId;
+  });
+  return selected?.id ?? languages[0]?.id ?? null;
 }
 
 /**
@@ -104,7 +107,7 @@ export async function resolveDeckLanguageId(
  * importar mazos: el archivo trae el código ISO y el usuario decide después cómo
  * llamarlo.
  */
-export async function resolveLanguageIdByCode(userId: string, code: string): Promise<string> {
+export async function resolveLanguageIdByCode(userId: number, code: string): Promise<number> {
   const normalized = code.trim().toLowerCase();
 
   const existing = await prisma.language.findFirst({
@@ -135,9 +138,9 @@ export async function resolveLanguageIdByCode(userId: string, code: string): Pro
   return created.id;
 }
 
-export async function getOwnedLanguage(userId: string, languageId: string): Promise<LanguageRow> {
+export async function getOwnedLanguage(userId: number, languageId: string): Promise<LanguageRow> {
   const language = await prisma.language.findFirst({
-    where: { id: languageId, userId },
+    where: { uuid: languageId, userId },
     select: languageSelect,
   });
 
@@ -151,4 +154,8 @@ export async function getOwnedLanguage(userId: string, languageId: string): Prom
 /** Siguiente posición libre del catálogo, para dejar los idiomas nuevos al final. */
 export function nextSortOrder(languages: LanguageView[]): number {
   return languages.reduce((max, language) => Math.max(max, language.sortOrder), -1) + 1;
+}
+
+export function languageRef(row: { uuid: string; name: string; code: string; flag: string | null } | null) {
+  return row && { id: row.uuid, name: row.name, code: row.code, flag: row.flag };
 }

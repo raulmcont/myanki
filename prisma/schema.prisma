@@ -8,7 +8,8 @@ datasource db {
 }
 
 model User {
-  id            String    @id @default(uuid())
+  id            Int       @id @default(autoincrement())
+  uuid          String    @unique @default(uuid())
   email         String    @unique
   emailVerified Boolean   @default(false)
   passwordHash  String?
@@ -19,29 +20,31 @@ model User {
   updatedAt     DateTime  @updatedAt
   deletedAt     DateTime?
 
-  accounts Account[]
-  sessions Session[]
-  settings UserSettings?
-  decks    Deck[]
-  cards    Card[]
-  reviews  CardReview[]
-  studySessions StudySession[]
-  dailyStats   DailyStudyStats[]
-  srsSettings  SrsSettings?
-  cardSchedulings CardScheduling[]
-  languages    Language[]
+  verificationTokens VerificationToken[]
+  accounts           Account[]
+  sessions           Session[]
+  settings           UserSettings?
+  decks              Deck[]
+  cards              Card[]
+  reviews            CardReview[]
+  studySessions      StudySession[]
+  dailyStats         DailyStudyStats[]
+  srsSettings        SrsSettings?
+  cardSchedulings    CardScheduling[]
+  languages          Language[]
 
   @@index([email])
   @@map("users")
 }
 
 model Account {
-  id                String  @id @default(uuid())
-  userId            String
+  id                Int      @id @default(autoincrement())
+  uuid              String   @unique @default(uuid())
+  userId            Int
   provider          String
   providerAccountId String
-  accessToken       String? @db.Text
-  refreshToken      String? @db.Text
+  accessToken       String?  @db.Text
+  refreshToken      String?  @db.Text
   expiresAt         Int?
   tokenType         String?
   scope             String?
@@ -56,8 +59,9 @@ model Account {
 }
 
 model Session {
-  id           String   @id @default(uuid())
-  userId       String
+  id           Int      @id @default(autoincrement())
+  uuid         String   @unique @default(uuid())
+  userId       Int
   sessionToken String   @unique
   expires      DateTime
   createdAt    DateTime @default(now())
@@ -70,10 +74,11 @@ model Session {
 }
 
 model UserSettings {
-  id                    String   @id @default(uuid())
-  userId                String   @unique
+  id                    Int      @id @default(autoincrement())
+  uuid                  String   @unique @default(uuid())
+  userId                Int      @unique
   maxNewCardsPerDay     Int      @default(20)
-  maxReviewsPerDay       Int      @default(100)
+  maxReviewsPerDay      Int      @default(100)
   dailyStudyGoalMinutes Int      @default(30)
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
@@ -84,8 +89,10 @@ model UserSettings {
 }
 
 model VerificationToken {
-  id        String   @id @default(uuid())
-  userId    String
+  id        Int      @id @default(autoincrement())
+  uuid      String   @unique @default(uuid())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   token     String   @unique
   expires   DateTime
   createdAt DateTime @default(now())
@@ -98,8 +105,9 @@ model VerificationToken {
 /// por lo que el conjunto de idiomas no está cerrado en el código: se amplía desde
 /// Ajustes y los mazos existentes se reasignan al vuelo.
 model Language {
-  id        String   @id @default(uuid())
-  userId    String
+  id        Int      @id @default(autoincrement())
+  uuid      String   @unique @default(uuid())
+  userId    Int
   /// Código ISO 639-1 en minúsculas ("es", "de"). Único por usuario.
   code      String
   /// Nombre que ve el usuario ("Alemán").
@@ -120,22 +128,23 @@ model Language {
 }
 
 model Deck {
-  id             String  @id @default(uuid())
-  userId         String
-  name           String
-  description    String?
+  id            Int       @id @default(autoincrement())
+  uuid          String    @unique @default(uuid())
+  userId        Int
+  name          String
+  description   String?
   /// Idioma del mazo. `null` solo si el idioma se borró del catálogo.
-  languageId     String?
-  slug           String
-  isArchived     Boolean @default(false)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-  lastStudiedAt  DateTime?
+  languageId    Int?
+  slug          String
+  isArchived    Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  lastStudiedAt DateTime?
 
-  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  language   Language?   @relation(fields: [languageId], references: [id], onDelete: SetNull)
-  cards      Card[]
-  deckStats  DeckStats?
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  language      Language?      @relation(fields: [languageId], references: [id], onDelete: SetNull)
+  cards         Card[]
+  deckStats     DeckStats?
   studySessions StudySession[]
 
   @@unique([userId, slug])
@@ -145,12 +154,14 @@ model Deck {
 }
 
 model DeckStats {
-  deckId          String   @id
-  totalCards      Int      @default(0)
-  newCards        Int      @default(0)
-  learningCards   Int      @default(0)
-  reviewCards     Int      @default(0)
-  dueToday        Int      @default(0)
+  id               Int      @id @default(autoincrement())
+  uuid             String   @unique @default(uuid())
+  deckId           Int      @unique
+  totalCards       Int      @default(0)
+  newCards         Int      @default(0)
+  learningCards    Int      @default(0)
+  reviewCards      Int      @default(0)
+  dueToday         Int      @default(0)
   lastCalculatedAt DateTime @default(now())
 
   deck Deck @relation(fields: [deckId], references: [id], onDelete: Cascade)
@@ -159,24 +170,26 @@ model DeckStats {
 }
 
 model Card {
-  id           String   @id @default(uuid())
-  deckId       String
-  userId       String
-  cardType     String   @default("basic")
-  front        String
-  back         String
-  extraFields  Json     @default("{}")
-  imageUrl     String?
-  audioUrl     String?
-  isSuspended  Boolean  @default(false)
-  colorTag     String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id          Int      @id @default(autoincrement())
+  uuid        String   @unique @default(uuid())
+  deckId      Int
+  userId      Int
+  cardType    String   @default("basic")
+  front       String
+  back        String
+  extraFields Json     @default("{}")
+  imageUrl    String?
+  audioUrl    String?
+  isSuspended Boolean  @default(false)
+  colorTag    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  deck       Deck           @relation(fields: [deckId], references: [id], onDelete: Cascade)
-  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  scheduling CardScheduling?
-  reviews    CardReview[]
+  deck              Deck               @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scheduling        CardScheduling?
+  reviews           CardReview[]
+  currentInSessions StudySession[]
   studySessionCards StudySessionCard[]
 
   @@index([deckId])
@@ -186,18 +199,19 @@ model Card {
 }
 
 model CardScheduling {
-  id            String    @id @default(uuid())
-  cardId        String    @unique
-  userId        String
-  status        String    @default("new")
-  easeFactor    Decimal   @default(2.50) @db.Decimal(4, 2)
-  intervalDays  Int       @default(0)
-  repetitions   Int       @default(0)
-  lapses        Int       @default(0)
-  dueDate       DateTime  @default(now()) @db.Date
+  id             Int       @id @default(autoincrement())
+  uuid           String    @unique @default(uuid())
+  cardId         Int       @unique
+  userId         Int
+  status         String    @default("new")
+  easeFactor     Decimal   @default(2.50) @db.Decimal(4, 2)
+  intervalDays   Int       @default(0)
+  repetitions    Int       @default(0)
+  lapses         Int       @default(0)
+  dueDate        DateTime  @default(now()) @db.Date
   lastReviewedAt DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -210,16 +224,17 @@ model CardScheduling {
 }
 
 model CardReview {
-  id           String   @id @default(uuid())
-  cardId       String
-  userId       String
-  reviewedAt   DateTime @default(now())
-  rating       String
-  timeSpentMs  Int?
+  id             Int      @id @default(autoincrement())
+  uuid           String   @unique @default(uuid())
+  cardId         Int
+  userId         Int
+  reviewedAt     DateTime @default(now())
+  rating         String
+  timeSpentMs    Int?
   intervalBefore Int?
   intervalAfter  Int?
-  easeBefore   Decimal? @db.Decimal(4, 2)
-  easeAfter    Decimal? @db.Decimal(4, 2)
+  easeBefore     Decimal? @db.Decimal(4, 2)
+  easeAfter      Decimal? @db.Decimal(4, 2)
 
   card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -231,40 +246,43 @@ model CardReview {
 }
 
 model StudySession {
-  id              String    @id @default(uuid())
-  userId          String
-  deckId          String?
-  startedAt       DateTime  @default(now())
-  endedAt         DateTime?
-  totalCards      Int       @default(0)
-  againCount      Int       @default(0)
-  hardCount       Int       @default(0)
-  goodCount       Int       @default(0)
-  easyCount       Int       @default(0)
-  totalTimeSpentMs Int      @default(0)
-  isCompleted     Boolean   @default(false)
-  isCramMode      Boolean   @default(false)
+  id                Int       @id @default(autoincrement())
+  uuid              String    @unique @default(uuid())
+  userId            Int
+  deckId            Int?
+  startedAt         DateTime  @default(now())
+  endedAt           DateTime?
+  totalCards        Int       @default(0)
+  againCount        Int       @default(0)
+  hardCount         Int       @default(0)
+  goodCount         Int       @default(0)
+  easyCount         Int       @default(0)
+  totalTimeSpentMs  Int       @default(0)
+  isCompleted       Boolean   @default(false)
+  isCramMode        Boolean   @default(false)
   /// Spec 05 (RF-019/020): "active" | "paused" | "completed".
-  status          String    @default("active")
+  status            String    @default("active")
   /// Momento en el que se pausó; `null` mientras la sesión está activa.
-  pausedAt        DateTime?
+  pausedAt          DateTime?
   /// Tiempo de estudio acumulado en las fases activas, en milisegundos.
-  elapsedMs       Int       @default(0)
+  elapsedMs         Int       @default(0)
   /// Tarjeta que se estaba mostrando al pausar, para retomarla tal cual (RF-019).
-  currentCardId   String?
+  currentCardId     Int?
+  currentCard       Card?     @relation(fields: [currentCardId], references: [id], onDelete: SetNull)
   /// Días de adelanto del estudio anticipado (RF-017). 0 = solo vencidas hoy.
-  earlyDays       Int       @default(0)
+  earlyDays         Int       @default(0)
   /// Claves de las respuestas ya guardadas de esta sesión. La interfaz de estudio
   /// calcula el SRS en el navegador y envía las respuestas en un único lote al
   /// terminar la cola, así que un reintento del mismo lote no debe contarlas dos
   /// veces: el servidor descarta las claves que ya están en esta lista.
-  appliedAnswerKeys Json     @default("[]")
-  createdAt       DateTime  @default(now())
+  appliedAnswerKeys Json      @default("[]")
+  createdAt         DateTime  @default(now())
 
-  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  deck Deck? @relation(fields: [deckId], references: [id], onDelete: SetNull)
+  user  User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deck  Deck?              @relation(fields: [deckId], references: [id], onDelete: SetNull)
   cards StudySessionCard[]
 
+  @@index([currentCardId])
   @@index([userId])
   @@index([deckId])
   @@index([startedAt])
@@ -273,9 +291,10 @@ model StudySession {
 }
 
 model StudySessionCard {
-  id          String   @id @default(uuid())
-  sessionId   String
-  cardId      String
+  id          Int      @id @default(autoincrement())
+  uuid        String   @unique @default(uuid())
+  sessionId   Int
+  cardId      Int
   rating      String?
   timeSpentMs Int?
   reviewedAt  DateTime @default(now())
@@ -292,19 +311,20 @@ model StudySessionCard {
 }
 
 model DailyStudyStats {
-  id              String   @id @default(uuid())
-  userId          String
-  studyDate       DateTime @db.Date
-  totalCards      Int      @default(0)
-  newCards        Int      @default(0)
-  reviewCards     Int      @default(0)
-  totalTimeSpentMs Int     @default(0)
-  againCount      Int      @default(0)
-  hardCount       Int      @default(0)
-  goodCount       Int      @default(0)
-  easyCount       Int      @default(0)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id               Int      @id @default(autoincrement())
+  uuid             String   @unique @default(uuid())
+  userId           Int
+  studyDate        DateTime @db.Date
+  totalCards       Int      @default(0)
+  newCards         Int      @default(0)
+  reviewCards      Int      @default(0)
+  totalTimeSpentMs Int      @default(0)
+  againCount       Int      @default(0)
+  hardCount        Int      @default(0)
+  goodCount        Int      @default(0)
+  easyCount        Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -315,16 +335,17 @@ model DailyStudyStats {
 }
 
 model SrsSettings {
-  id              String   @id @default(uuid())
-  userId          String   @unique
-  algorithm       String   @default("sm2")
-  initialEaseFactor Decimal @default(2.50) @db.Decimal(4, 2)
-  minimumEaseFactor Decimal @default(1.30) @db.Decimal(4, 2)
-  maxIntervalDays Int      @default(365)
-  learningSteps   Int[]    @default([1, 10])
-  relearningSteps Int[]    @default([10])
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id                Int      @id @default(autoincrement())
+  uuid              String   @unique @default(uuid())
+  userId            Int      @unique
+  algorithm         String   @default("sm2")
+  initialEaseFactor Decimal  @default(2.50) @db.Decimal(4, 2)
+  minimumEaseFactor Decimal  @default(1.30) @db.Decimal(4, 2)
+  maxIntervalDays   Int      @default(365)
+  learningSteps     Int[]    @default([1, 10])
+  relearningSteps   Int[]    @default([10])
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

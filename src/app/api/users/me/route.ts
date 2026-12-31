@@ -1,3 +1,4 @@
+import { publicUser } from "@/server/public-user";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
@@ -17,9 +18,9 @@ export async function GET() {
   }
 
   const user = await prisma.user.findUnique({
-    where: { id: session.user.id },
+    where: { uuid: session.user.id },
     select: {
-      id: true,
+      uuid: true,
       email: true,
       name: true,
       avatarUrl: true,
@@ -33,7 +34,7 @@ export async function GET() {
     return NextResponse.json({ error: "User not found" }, { status: 404 });
   }
 
-  return NextResponse.json({ user });
+  return NextResponse.json({ user: publicUser(user) });
 }
 
 export async function PATCH(request: NextRequest) {
@@ -55,10 +56,10 @@ export async function PATCH(request: NextRequest) {
     }
 
     const user = await prisma.user.update({
-      where: { id: session.user.id },
+      where: { uuid: session.user.id },
       data: validation.data,
       select: {
-        id: true,
+        uuid: true,
         email: true,
         name: true,
         avatarUrl: true,
@@ -66,7 +67,7 @@ export async function PATCH(request: NextRequest) {
       },
     });
 
-    return NextResponse.json({ user });
+    return NextResponse.json({ user: publicUser(user) });
   } catch (error) {
     console.error("Update profile error:", error);
     return NextResponse.json(

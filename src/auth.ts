@@ -45,7 +45,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         }
 
         return {
-          id: user.id,
+          id: user.uuid,
           email: user.email,
           name: user.name,
           image: user.avatarUrl,
@@ -107,9 +107,9 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             data: { userId: newUser.id },
           });
 
-          user.id = newUser.id;
+          user.id = newUser.uuid;
         } else {
-          user.id = existingUser.id;
+          user.id = existingUser.uuid;
         }
       }
       return true;

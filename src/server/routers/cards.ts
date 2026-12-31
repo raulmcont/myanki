@@ -1,3 +1,4 @@
+import { languageRef } from "@/server/languages";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { protectedProcedure } from "@/server/procedures";
@@ -32,6 +33,7 @@ import type { DeckOption } from "@/types/deck";
 
 const cardSelect = {
   id: true,
+  uuid: true,
   deckId: true,
   cardType: true,
   front: true,
@@ -43,7 +45,7 @@ const cardSelect = {
   colorTag: true,
   createdAt: true,
   updatedAt: true,
-  deck: { select: { id: true, name: true, slug: true } },
+  deck: { select: { uuid: true, name: true, slug: true } },
   scheduling: {
     select: {
       status: true,
@@ -65,9 +67,9 @@ function serialize(row: CardRow): CardMutationResult {
   return { card: toCardListItem(row, normalizeExtraFields) };
 }
 
-async function getOwnedCard(userId: string, cardId: string): Promise<CardRow> {
+async function getOwnedCard(userId: number, cardId: string): Promise<CardRow> {
   const card = await prisma.card.findFirst({
-    where: { id: cardId, userId },
+    where: { uuid: cardId, userId },
     select: cardSelect,
   });
 
@@ -78,10 +80,10 @@ async function getOwnedCard(userId: string, cardId: string): Promise<CardRow> {
   return card;
 }
 
-async function getOwnedDeck(userId: string, deckId: string): Promise<{ id: string; name: string; slug: string }> {
+async function getOwnedDeck(userId: number, deckId: string): Promise<{ id: number; uuid: string; name: string; slug: string }> {
   const deck = await prisma.deck.findFirst({
-    where: { id: deckId, userId },
-    select: { id: true, name: true, slug: true },
+    where: { uuid: deckId, userId },
+    select: { id: true, uuid: true, name: true, slug: true },
   });
 
   if (!deck) {
@@ -97,9 +99,9 @@ async function getOwnedDeck(userId: string, deckId: string): Promise<{ id: strin
  * que toda tarjeta tiene exactamente uno.
  */
 async function createCard(
-  userId: string,
+  userId: number,
   data: {
-    deckId: string;
+    deckId: number;
     front: string;
     back: string;
     extraFields: Prisma.InputJsonObject;
@@ -133,7 +135,7 @@ async function createCard(
  * los estados de aprendizaje: así la suma de los contadores cuadra con el total
  * del mazo, igual que las estadísticas de la ficha del mazo.
  */
-async function loadStatusCounts(userId: string, deckId: string) {
+async function loadStatusCounts(userId: number, deckId: number) {
   const [deckTotalCards, suspended, byStatus] = await Promise.all([
     prisma.card.count({ where: { userId, deckId } }),
     prisma.card.count({ where: { userId, deckId, isSuspended: true } }),
@@ -169,10 +171,10 @@ export const cardsRouter = {
     .handler(async ({ input, context }): Promise<CardListResult> => {
       const userId = context.user.id;
 
-      await getOwnedDeck(userId, input.deckId);
+      const deck = await getOwnedDeck(userId, input.deckId);
 
       const where = buildCardListWhere({
-        deckId: input.deckId,
+        deckId: deck.id,
         userId,
         search: input.search && input.search.length > 0 ? input.search : null,
         status: input.status,
@@ -187,7 +189,7 @@ export const cardsRouter = {
           take: input.pageSize || undefined,
         }),
         prisma.card.count({ where }),
-        loadStatusCounts(userId, input.deckId),
+        loadStatusCounts(userId, deck.id),
       ]);
 
       return {
@@ -209,7 +211,7 @@ export const cardsRouter = {
       const reviews = await prisma.cardReview.findMany({
         where: { cardId: card.id },
         select: {
-          id: true,
+          uuid: true,
           rating: true,
           reviewedAt: true,
           intervalBefore: true,
@@ -222,7 +224,7 @@ export const cardsRouter = {
       return {
         ...toCardListItem(card, normalizeExtraFields),
         reviews: reviews.map((review) => ({
-          id: review.id,
+          id: review.uuid,
           rating: review.rating,
           reviewedAt: review.reviewedAt.toISOString(),
           intervalBefore: review.intervalBefore,
@@ -241,21 +243,22 @@ export const cardsRouter = {
       const rows = await prisma.deck.findMany({
         where: { userId },
         select: {
-      id: true,
-      name: true,
-      slug: true,
-      language: { select: { id: true, code: true, name: true, flag: true } },
-    },
+          id: true,
+          uuid: true,
+          name: true,
+          slug: true,
+          language: { select: { uuid: true, code: true, name: true, flag: true } },
+        },
       });
 
       return {
         options: rows
           .filter((row) => row.id !== card.deckId)
           .map((row) => ({
-            id: row.id,
+            id: row.uuid,
             name: row.name,
             slug: row.slug,
-            language: row.language,
+            language: languageRef(row.language),
           }))
           .sort((a, b) => a.name.localeCompare(b.name, "es")),
       };
@@ -266,10 +269,10 @@ export const cardsRouter = {
     .handler(async ({ input, context }): Promise<CardMutationResult> => {
       const userId = context.user.id;
 
-      await getOwnedDeck(userId, input.deckId);
+      const deck = await getOwnedDeck(userId, input.deckId);
 
       const card = await createCard(userId, {
-        deckId: input.deckId,
+        deckId: deck.id,
         front: input.front,
         back: input.back,
         extraFields: extraFieldsToJson(input.extraFields),
@@ -287,7 +290,7 @@ export const cardsRouter = {
     .handler(async ({ input, context }): Promise<BatchCreateResult> => {
       const userId = context.user.id;
 
-      await getOwnedDeck(userId, input.deckId);
+      const deck = await getOwnedDeck(userId, input.deckId);
 
       const parsed = parseBatchCards(input.content);
 
@@ -297,7 +300,7 @@ export const cardsRouter = {
         parsed.cards.map((draft) => {
 
           return createCard(userId, {
-            deckId: input.deckId,
+            deckId: deck.id,
             front: draft.front,
             back: draft.back,
             extraFields: {},
@@ -322,7 +325,7 @@ export const cardsRouter = {
       const userId = context.user.id;
       const current = await getOwnedCard(userId, input.id);
 
-      if (input.deckId !== undefined && input.deckId !== current.deckId) {
+      if (input.deckId !== undefined && input.deckId !== current.deck.uuid) {
         await getOwnedDeck(userId, input.deckId);
       }
 
@@ -349,8 +352,8 @@ export const cardsRouter = {
         data.isSuspended = input.isSuspended;
       }
 
-      if (input.deckId !== undefined && input.deckId !== current.deckId) {
-        data.deck = { connect: { id: input.deckId } };
+      if (input.deckId !== undefined && input.deckId !== current.deck.uuid) {
+        data.deck = { connect: { uuid: input.deckId } };
       }
 
       // Un adjunto reemplazado o eliminado se borra del disco, pero solo si es un
@@ -382,7 +385,7 @@ export const cardsRouter = {
               select: cardSelect,
             });
 
-      await Promise.all(removedMedia.map((url) => deleteMedia(url, userId)));
+      await Promise.all(removedMedia.map(function (url) { return deleteMedia(url, context.user.uuid); }));
 
       return serialize(card);
     }),
@@ -395,9 +398,9 @@ export const cardsRouter = {
 
       // `card_scheduling` y `card_reviews` caen por ON DELETE CASCADE.
       await prisma.card.delete({ where: { id: card.id } });
-      await cleanupMedia(card.imageUrl, card.audioUrl, userId);
+      await cleanupMedia(card.imageUrl, card.audioUrl, context.user.uuid);
 
-      return { id: card.id };
+      return { id: card.uuid };
     }),
 
   batchRemove: protectedProcedure
@@ -406,7 +409,7 @@ export const cardsRouter = {
       const userId = context.user.id;
 
       const cards = await prisma.card.findMany({
-        where: { id: { in: input.ids }, userId },
+        where: { uuid: { in: input.ids }, userId },
         select: { id: true, imageUrl: true, audioUrl: true },
       });
 
@@ -419,7 +422,12 @@ export const cardsRouter = {
       await prisma.card.deleteMany({ where: { id: { in: deletedIds }, userId } });
 
       await Promise.all(
-        cards.flatMap((card) => [deleteMedia(card.imageUrl ?? "", userId), deleteMedia(card.audioUrl ?? "", userId)])
+        cards.flatMap(function (card) {
+          return [
+            deleteMedia(card.imageUrl ?? "", context.user.uuid),
+            deleteMedia(card.audioUrl ?? "", context.user.uuid),
+          ];
+        })
       );
 
       return { deleted: deletedIds.length };
@@ -429,7 +437,7 @@ export const cardsRouter = {
     .input(cardSuspendInputSchema)
     .handler(async ({ input, context }): Promise<BatchSuspendResult> => {
       const result = await prisma.card.updateMany({
-        where: { id: { in: input.ids }, userId: context.user.id },
+        where: { uuid: { in: input.ids }, userId: context.user.id },
         data: { isSuspended: input.isSuspended },
       });
 
@@ -445,15 +453,15 @@ export const cardsRouter = {
       // Las tarjetas suspendidas mantienen su estado al cambiar de mazo: la decisión
       // de estudiarlas sigue siendo del usuario.
       await prisma.card.updateMany({
-        where: { id: { in: input.ids }, userId },
-        data: { deckId: input.deckId },
+        where: { uuid: { in: input.ids }, userId },
+        data: { deckId: deck.id },
       });
 
       const card = await getOwnedCard(userId, input.ids[0] as string);
 
       return {
         card: toCardListItem(card, normalizeExtraFields),
-        deck: { id: deck.id, name: deck.name, slug: deck.slug },
+        deck: { id: deck.uuid, name: deck.name, slug: deck.slug },
       };
     }),
 
@@ -462,7 +470,7 @@ export const cardsRouter = {
     .handler(async ({ input, context }): Promise<UploadMediaResult> => {
       try {
         return await saveMedia({
-          userId: context.user.id,
+          userId: context.user.uuid,
           kind: input.kind,
           base64: input.base64,
           mimeType: input.mimeType,

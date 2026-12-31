@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
-import { ensureUserLanguages } from "@/server/languages";
+import { loadLanguages } from "@/server/languages";
 import {
   getDueCards,
   getSrsSettings,
@@ -27,9 +27,9 @@ import { LAPSE_REVIEW_THRESHOLD } from "@/constants/srs";
  *   npx tsx --tsconfig tsconfig.json scripts/srs-router-check.ts <userId>
  */
 
-const USER_ID = process.argv[2];
+const USER_UUID = process.argv[2];
 
-if (!USER_ID) {
+if (!USER_UUID) {
   console.error("Uso: npx tsx --tsconfig tsconfig.json scripts/srs-router-check.ts <userId>");
   process.exit(2);
 }
@@ -47,33 +47,37 @@ function check(name: string, actual: unknown, expected: unknown): void {
 }
 
 async function main(): Promise<void> {
-  const [language] = await ensureUserLanguages(USER_ID);
+  const { id: userId } = await prisma.user.findUniqueOrThrow({
+    where: { uuid: USER_UUID },
+    select: { id: true },
+  });
+  const [language] = await loadLanguages(userId);
 
   const deck = await prisma.deck.create({
     data: {
-      userId: USER_ID,
+      userId,
       name: `__srs_check_${crypto.randomBytes(4).toString("hex")}`,
       languageId: language.id,
       slug: `srs-check-${crypto.randomBytes(6).toString("hex")}`,
     },
-    select: { id: true },
+    select: { id: true, uuid: true },
   });
 
   const card = await prisma.card.create({
     data: {
-      userId: USER_ID,
+      userId,
       deckId: deck.id,
       front: "Comprobación SRS",
       back: "Temporal",
-      scheduling: { create: { userId: USER_ID, status: "new" } },
+      scheduling: { create: { userId, status: "new" } },
     },
-    select: { id: true },
+    select: { id: true, uuid: true },
   });
 
   try {
     console.log("--- GET /api/srs/settings ---");
-    const { settings: storedView } = await getSrsSettings(USER_ID);
-    const row = await prisma.srsSettings.findUniqueOrThrow({ where: { userId: USER_ID } });
+    const { settings: storedView } = await getSrsSettings(userId);
+    const row = await prisma.srsSettings.findUniqueOrThrow({ where: { userId } });
     const effective = toSrsScheduleSettings(row);
     check("algoritmo", storedView.algorithm, effective.algorithm);
     check("escalera de aprendizaje", storedView.learningSteps, effective.learningSteps);
@@ -91,14 +95,14 @@ async function main(): Promise<void> {
     };
 
     console.log("--- PATCH /api/srs/settings ---");
-    const updated = await updateSrsSettings(USER_ID, { ...original, algorithm: "fsrs" });
+    const updated = await updateSrsSettings(userId, { ...original, algorithm: "fsrs" });
     check("algoritmo actualizado", updated.settings.algorithm, "fsrs");
-    const reloaded = await getSrsSettings(USER_ID);
+    const reloaded = await getSrsSettings(userId);
     check("cambios persistidos", reloaded.settings.algorithm, "fsrs");
-    await updateSrsSettings(USER_ID, original);
+    await updateSrsSettings(userId, original);
 
     console.log("--- POST /api/srs/calculate ---");
-    const preview = await previewSrsIntervals(USER_ID, {
+    const preview = await previewSrsIntervals(userId, {
       status: "new",
       intervalDays: 0,
       easeFactor: 2.5,
@@ -119,18 +123,18 @@ async function main(): Promise<void> {
     );
 
     console.log("--- GET /api/srs/due-cards ---");
-    const due = await getDueCards(USER_ID, {
-      deckId: deck.id,
+    const due = await getDueCards(userId, {
+      deckId: deck.uuid,
       page: 1,
       pageSize: 20,
       includeNew: true,
     });
-    check("la tarjeta nueva está pendiente", due.cards.some((item) => item.cardId === card.id), true);
+    check("la tarjeta nueva está pendiente", due.cards.some(function (item) { return item.cardId === card.uuid; }), true);
     check("contador de learning en 0", due.counts.learning, 0);
     check("contador de new en 1", due.counts.new, 1);
 
     console.log("--- POST /api/srs/review: good sobre tarjeta nueva (RF-009) ---");
-    const first = await reviewCard(USER_ID, { cardId: card.id, rating: "good" });
+    const first = await reviewCard(userId, { cardId: card.uuid, rating: "good" });
     check("nueva + good -> learning", first.status, "learning");
     check("reaparece a los 10 min", first.delayMinutes, 10);
 
@@ -145,13 +149,13 @@ async function main(): Promise<void> {
     check("último estudio del mazo actualizado", deckAfter.lastStudiedAt !== null, true);
 
     console.log("--- POST /api/srs/review: good en learning -> review (RF-010/014) ---");
-    const second = await reviewCard(USER_ID, { cardId: card.id, rating: "good" });
+    const second = await reviewCard(userId, { cardId: card.uuid, rating: "good" });
     check("learning + good -> review", second.status, "review");
     check("gradúa con 1 día", second.intervalDays, 1);
     check("repasos acumulados", second.repetitions, 2);
 
     console.log("--- POST /api/srs/review: easy en review (RF-011) ---");
-    const third = await reviewCard(USER_ID, { cardId: card.id, rating: "easy" });
+    const third = await reviewCard(userId, { cardId: card.uuid, rating: "easy" });
     // intervalo 1 × EF 2.5 × 1.3 = 3.25 → 3 días; el EF sube a 2.60.
     check("sigue en review", third.status, "review");
     check("intervalo = 1 × EF × 1.3", third.intervalDays, 3);
@@ -159,7 +163,7 @@ async function main(): Promise<void> {
     check("repasos acumulados", third.repetitions, 3);
 
     console.log("--- POST /api/srs/review: again en review -> relearning (RF-011) ---");
-    const fourth = await reviewCard(USER_ID, { cardId: card.id, rating: "again" });
+    const fourth = await reviewCard(userId, { cardId: card.uuid, rating: "again" });
     check("review + again -> relearning", fourth.status, "relearning");
     check("vuelve en 10 min", fourth.delayMinutes, 10);
     check("lapse contado (RF-015)", fourth.lapses, 1);
@@ -175,13 +179,13 @@ async function main(): Promise<void> {
       where: { cardId: card.id },
       data: { lapses: LAPSE_REVIEW_THRESHOLD },
     });
-    const warning = await reviewCard(USER_ID, { cardId: card.id, rating: "again" });
+    const warning = await reviewCard(userId, { cardId: card.uuid, rating: "again" });
     check("aviso activado", warning.shouldReviewCard, true);
 
     console.log("--- tarjeta suspendida ---");
     await prisma.card.update({ where: { id: card.id }, data: { isSuspended: true } });
     try {
-      await reviewCard(USER_ID, { cardId: card.id, rating: "good" });
+      await reviewCard(userId, { cardId: card.uuid, rating: "good" });
       check("debería rechazar una tarjeta suspendida", "aceptó", "rechazo");
     } catch (error) {
       check("rechaza tarjetas suspendidas", (error as Error).message, "La tarjeta está suspendida");
@@ -190,7 +194,7 @@ async function main(): Promise<void> {
 
     console.log("--- tarjeta ajena ---");
     try {
-      await reviewCard(crypto.randomUUID(), { cardId: card.id, rating: "good" });
+      await reviewCard(-1, { cardId: card.uuid, rating: "good" });
       check("debería rechazar una tarjeta ajena", "aceptó", "rechazo");
     } catch (error) {
       check("rechaza tarjetas ajenas", (error as Error).message, "La tarjeta no existe");

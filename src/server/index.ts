@@ -1,3 +1,4 @@
+import { publicUser } from "@/server/public-user";
 import { z } from "zod";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
@@ -56,7 +57,7 @@ export const router = {
 
         return {
           user: {
-            id: user.id,
+            id: user.uuid,
             email: user.email,
             name: user.name,
           },
@@ -106,7 +107,7 @@ export const router = {
       const user = await prisma.user.findUnique({
         where: { id: context.user.id },
         select: {
-          id: true,
+          uuid: true,
           email: true,
           name: true,
           avatarUrl: true,
@@ -120,7 +121,7 @@ export const router = {
         throw new Error("User not found");
       }
 
-      return { user };
+      return { user: publicUser(user) };
     }),
 
     updateProfile: protectedProcedure
@@ -136,7 +137,7 @@ export const router = {
           where: { id: context.user.id },
           data: input,
           select: {
-            id: true,
+            uuid: true,
             email: true,
             name: true,
             avatarUrl: true,
@@ -144,7 +145,7 @@ export const router = {
           },
         });
 
-        return { user };
+        return { user: publicUser(user) };
       }),
 
     getSettings: protectedProcedure.handler(async ({ context }) => {
@@ -152,7 +153,7 @@ export const router = {
         where: { userId: context.user.id },
       });
 
-      return { settings };
+      return { settings: settings && publicSettings(settings, context.user.uuid) };
     }),
 
     updateSettings: protectedProcedure
@@ -173,7 +174,7 @@ export const router = {
           },
         });
 
-        return { settings };
+        return { settings: settings && publicSettings(settings, context.user.uuid) };
       }),
 
     changePassword: protectedProcedure
@@ -232,3 +233,8 @@ export const router = {
 };
 
 export type AppRouter = typeof router;
+
+function publicSettings(settings: import("@prisma/client").UserSettings, userUuid: string) {
+  const { uuid, maxNewCardsPerDay, maxReviewsPerDay, dailyStudyGoalMinutes, createdAt, updatedAt } = settings;
+  return { id: uuid, userId: userUuid, maxNewCardsPerDay, maxReviewsPerDay, dailyStudyGoalMinutes, createdAt, updatedAt };
+}

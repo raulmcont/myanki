@@ -11,8 +11,8 @@ import type { CardStatusFilter, CardSort, SortOrder } from "@/types/card";
  * activarse más adelante sin tocar esta capa.
  */
 export function buildCardListWhere(input: {
-  deckId: string;
-  userId: string;
+  deckId: number;
+  userId: number;
   search: string | null;
   status: CardStatusFilter;
 }): Prisma.CardWhereInput {

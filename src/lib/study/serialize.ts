@@ -16,9 +16,9 @@ import type {
 } from "@/types/study";
 
 export const studySessionSelect = {
+  uuid: true,
   id: true,
   userId: true,
-  deckId: true,
   startedAt: true,
   endedAt: true,
   totalCards: true,
@@ -32,11 +32,11 @@ export const studySessionSelect = {
   status: true,
   pausedAt: true,
   elapsedMs: true,
-  currentCardId: true,
+  currentCard: { select: { uuid: true } },
   // Claves de las respuestas ya guardadas de la sesión. Se leen al aplicar el
   // lote de calificaciones y nunca viajan al cliente: no forman parte de la vista.
   appliedAnswerKeys: true,
-  deck: { select: { name: true, slug: true } },
+  deck: { select: { uuid: true, name: true, slug: true } },
 } satisfies Prisma.StudySessionSelect;
 
 export type StudySessionWithDeck = Prisma.StudySessionGetPayload<{
@@ -45,8 +45,7 @@ export type StudySessionWithDeck = Prisma.StudySessionGetPayload<{
 
 /** Estado de scheduling que viaja al cliente para pintar los intervalos (RF-009). */
 const studyCardSelect = {
-  id: true,
-  deckId: true,
+  uuid: true,
   cardType: true,
   front: true,
   back: true,
@@ -57,7 +56,7 @@ const studyCardSelect = {
   createdAt: true,
   // El idioma del mazo se lleva al cliente para elegir la voz que pronuncia el
   // anverso de la tarjeta al presentarla.
-  deck: { select: { name: true, language: { select: { code: true } } } },
+  deck: { select: { uuid: true, name: true, language: { select: { code: true } } } },
   scheduling: {
     select: {
       status: true,
@@ -77,8 +76,8 @@ export function toStudyCardView(row: StudyCardRow): StudyCardView {
   const scheduling = row.scheduling;
 
   return {
-    id: row.id,
-    deckId: row.deckId,
+    id: row.uuid,
+    deckId: row.deck.uuid,
     deckName: row.deck.name,
     ...basicSides(row),
     extraFields: normalizeExtraFields(row.extraFields),
@@ -109,7 +108,7 @@ export const latestStudyReview = {
 
 export const studyDeckCardSelect = {
   reviews: latestStudyReview,
-  id: true,
+  uuid: true,
   cardType: true,
   front: true,
   back: true,
@@ -143,7 +142,7 @@ export function toStudyDeckCardView(
   }
 
   return {
-    id: row.id,
+    id: row.uuid,
     ...basicSides(row),
     extraFields: normalizeExtraFields(row.extraFields),
     imageUrl: row.imageUrl,
@@ -178,8 +177,8 @@ export function toStudySessionView(
   counts: StudyQueueCounts
 ): StudySessionView {
   return {
-    id: row.id,
-    deckId: row.deckId,
+    id: row.uuid,
+    deckId: row.deck?.uuid ?? null,
     deckName: row.deck?.name ?? null,
     deckSlug: row.deck?.slug ?? null,
     status: isStudySessionStatus(row.status) ? row.status : "active",
@@ -194,7 +193,7 @@ export function toStudySessionView(
     easyCount: row.easyCount,
     totalTimeSpentMs: row.totalTimeSpentMs,
     isCompleted: row.isCompleted,
-    currentCardId: row.currentCardId,
+    currentCardId: row.currentCard?.uuid ?? null,
     counts,
     accuracy: toAccuracy(row.againCount, row.hardCount, row.goodCount, row.easyCount),
   };
@@ -202,7 +201,7 @@ export function toStudySessionView(
 
 export function toStudyHistoryEntry(row: StudySessionWithDeck): StudyHistoryEntry {
   return {
-    id: row.id,
+    id: row.uuid,
     deckName: row.deck?.name ?? null,
     startedAt: row.startedAt.toISOString(),
     endedAt: row.endedAt ? row.endedAt.toISOString() : null,

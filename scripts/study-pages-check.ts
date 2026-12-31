@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { encode } from "next-auth/jwt";
 import { prisma } from "@/lib/prisma";
-import { ensureUserLanguages } from "@/server/languages";
+import { loadLanguages } from "@/server/languages";
 
 /**
  * Sonda de humo de las páginas del módulo de estudio: firma un JWT de sesión
@@ -21,14 +21,14 @@ if (!USER_ID) {
 
 async function main(): Promise<void> {
   const user = await prisma.user.findUniqueOrThrow({
-    where: { id: USER_ID },
-    select: { id: true, email: true, name: true, avatarUrl: true },
+    where: { uuid: USER_ID },
+    select: { id: true, uuid: true, email: true, name: true, avatarUrl: true },
   });
 
   const sessionToken = await encode({
     token: {
-      sub: user.id,
-      id: user.id,
+      sub: user.uuid,
+      id: user.uuid,
       email: user.email,
       name: user.name,
       picture: user.avatarUrl,
@@ -49,11 +49,11 @@ async function main(): Promise<void> {
       goodCount: 1,
       elapsedMs: 45_000,
     },
-    select: { id: true },
+    select: { id: true, uuid: true },
   });
 
   // Mazo propio para probar la pantalla de estudio de un mazo (RF-024).
-  const [language] = await ensureUserLanguages(user.id);
+  const [language] = await loadLanguages(user.id);
   const deck = await prisma.deck.create({
     data: {
       userId: user.id,
@@ -68,11 +68,11 @@ async function main(): Promise<void> {
     "/",
     "/study",
     // El filtro de idiomas del panel se pide con un idioma real del catálogo.
-    `/study?lang=${language.id}`,
+    `/study?lang=${language.uuid}`,
     `/study/deck/${deck.slug}`,
     "/study/history",
-    `/study/session/${session.id}`,
-    `/study/summary/${session.id}`,
+    `/study/session/${session.uuid}`,
+    `/study/summary/${session.uuid}`,
     "/decks",
     "/decks/new",
     `/decks/${deck.slug}`,

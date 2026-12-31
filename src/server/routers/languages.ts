@@ -4,6 +4,7 @@ import {
   ensureUserLanguages,
   getOwnedLanguage,
   nextSortOrder,
+  languageSelect,
   toLanguageView,
 } from "@/server/languages";
 import {
@@ -15,25 +16,16 @@ import {
 } from "@/lib/validation/language";
 import type { LanguageView } from "@/types/language";
 
-const languageSelect = {
-  id: true,
-  code: true,
-  name: true,
-  flag: true,
-  sortOrder: true,
-  _count: { select: { decks: true } },
-} as const;
-
 /* ------------------------------------------------------------------------- */
 /* Handlers                                                                   */
 /* ------------------------------------------------------------------------- */
 
-export async function listLanguages(userId: string): Promise<{ languages: LanguageView[] }> {
+export async function listLanguages(userId: number): Promise<{ languages: LanguageView[] }> {
   return { languages: await ensureUserLanguages(userId) };
 }
 
 export async function createLanguage(
-  userId: string,
+  userId: number,
   input: LanguageCreateInput
 ): Promise<{ language: LanguageView }> {
   // Se normaliza también aquí, no solo en el esquema: el handler se llama desde
@@ -66,7 +58,7 @@ export async function createLanguage(
 }
 
 export async function updateLanguage(
-  userId: string,
+  userId: number,
   input: LanguageUpdateInput
 ): Promise<{ language: LanguageView }> {
   const current = await getOwnedLanguage(userId, input.id);
@@ -89,7 +81,7 @@ export async function updateLanguage(
 }
 
 export async function deleteLanguage(
-  userId: string,
+  userId: number,
   input: { id: string }
 ): Promise<{ deleted: true }> {
   const current = await getOwnedLanguage(userId, input.id);

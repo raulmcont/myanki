@@ -37,12 +37,12 @@ import type {
  * un usuario que ya existía antes de este módulo puede no tenerla. En ese caso
  * se crea con los valores por defecto de la spec en lugar de fallar.
  */
-export async function ensureSettings(userId: string): Promise<SrsSettingsRow> {
+export async function ensureSettings(userId: number): Promise<SrsSettingsRow> {
   return getOrCreateSrsSettings(userId);
 }
 
 /** Lee la configuración SRS del usuario, creándola si hace falta. */
-export async function getSrsSettings(userId: string): Promise<SrsSettingsResult> {
+export async function getSrsSettings(userId: number): Promise<SrsSettingsResult> {
   const row = await ensureSettings(userId);
 
   return { settings: toSrsSettingsView(row) };
@@ -53,7 +53,7 @@ export async function getSrsSettings(userId: string): Promise<SrsSettingsResult>
  * calificaciones, las tarjetas ya programadas no se recalculan.
  */
 export async function updateSrsSettings(
-  userId: string,
+  userId: number,
   input: SrsSettingsUpdateInput
 ): Promise<SrsSettingsUpdateResult> {
   const row = await prisma.srsSettings.upsert({
@@ -77,7 +77,7 @@ export async function updateSrsSettings(
  * escribe nada: solo simula a partir del estado indicado.
  */
 export async function previewSrsIntervals(
-  userId: string,
+  userId: number,
   state: SrsPreviewState
 ): Promise<SrsCalculateResult> {
   const settings = toSrsScheduleSettings(await ensureSettings(userId));
@@ -139,11 +139,11 @@ export interface SrsDueCardsQuery {
 
 /** Tarjetas pendientes de estudiar en un mazo, con los contadores por estado. */
 export async function getDueCards(
-  userId: string,
+  userId: number,
   input: SrsDueCardsQuery
 ): Promise<SrsDueCardsResult> {
   const deck = await prisma.deck.findFirst({
-    where: { id: input.deckId, userId },
+    where: { uuid: input.deckId, userId },
     select: { id: true },
   });
 
@@ -174,7 +174,7 @@ export async function getDueCards(
         },
       },
       select: {
-        id: true,
+        uuid: true,
         scheduling: {
           select: {
             status: true,
@@ -212,7 +212,7 @@ export async function getDueCards(
 
     return [
       {
-        cardId: row.id,
+        cardId: row.uuid,
         status: row.scheduling.status as CardStatus,
         dueDate: row.scheduling.dueDate.toISOString(),
         intervalDays: row.scheduling.intervalDays,
@@ -241,7 +241,7 @@ export async function getDueCards(
  * (spec 05) pueda reutilizarlo dentro de su propia transacción.
  */
 export async function reviewCard(
-  userId: string,
+  userId: number,
   input: SrsReviewInput
 ): Promise<SrsReviewResult> {
   const result = await applySrsReview({

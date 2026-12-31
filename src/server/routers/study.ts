@@ -57,7 +57,7 @@ import type {
   StudyReviewBatchResult,
   StudySrsScheduleSettings,
 } from "@/types/study";
-import { ensureUserLanguages } from "@/server/languages";
+import { ensureUserLanguages, languageRef } from "@/server/languages";
 import type {
   StudyDailyStatEntry,
   StudyDailyStatsResult,
@@ -108,8 +108,8 @@ type CandidateRow = Prisma.CardGetPayload<{ select: typeof candidateSelect }>;
  * Cargamos todas las candidatas antes de seleccionar las de esta sesión.
  */
 async function loadCandidates(options: {
-  userId: string;
-  deckIds: string[];
+  userId: number;
+  deckIds: number[];
 }): Promise<StudyQueueCandidate[]> {
   const rows: CandidateRow[] = await prisma.card.findMany({
     where: {
@@ -144,11 +144,11 @@ type DeckCardRow = Prisma.CardGetPayload<{ select: typeof studyDeckCardSelect }>
  * el panel de estudio y aquí ve todo lo que contiene antes de empezar.
  */
 export async function getStudyDeckCards(
-  userId: string,
+  userId: number,
   input: { deckId: string }
 ): Promise<StudyDeckCardsResult> {
   const deck = await prisma.deck.findFirst({
-    where: { id: input.deckId, userId },
+    where: { uuid: input.deckId, userId },
     select: { id: true },
   });
 
@@ -157,7 +157,7 @@ export async function getStudyDeckCards(
   }
 
   const rows: DeckCardRow[] = await prisma.card.findMany({
-    where: { userId, deckId: input.deckId },
+    where: { userId, deckId: deck.id },
     select: studyDeckCardSelect,
     // El orden lo fija el índice por mazo de `cards`; el listado es informativo.
     orderBy: { createdAt: "asc" },
@@ -187,9 +187,9 @@ export async function getStudyDeckCards(
 /* Lectura de sesiones                                                         */
 /* ------------------------------------------------------------------------- */
 
-async function getOwnedSession(userId: string, sessionId: string): Promise<StudySessionWithDeck> {
+async function getOwnedSession(userId: number, sessionId: string): Promise<StudySessionWithDeck> {
   const session = await prisma.studySession.findFirst({
-    where: { id: sessionId, userId },
+    where: { uuid: sessionId, userId },
     select: studySessionSelect,
   });
 
@@ -201,7 +201,7 @@ async function getOwnedSession(userId: string, sessionId: string): Promise<Study
 }
 
 /** Estados de las tarjetas que quedan por calificar en la sesión (RF-012). */
-async function loadPendingCounts(sessionId: string): Promise<StudyQueueCounts> {
+async function loadPendingCounts(sessionId: number): Promise<StudyQueueCounts> {
   const pending = await prisma.studySessionCard.findMany({
     where: { sessionId, rating: null },
     select: { card: { select: { scheduling: { select: { status: true } } } } },
@@ -210,36 +210,21 @@ async function loadPendingCounts(sessionId: string): Promise<StudyQueueCounts> {
   return countBuckets(pending.map((row) => row.card.scheduling?.status ?? "new"));
 }
 
-/** Cola pendiente de una sesión, en el orden en que se studyó. */
-async function loadPendingQueue(sessionId: string) {
+/** Carga la cola en orden mediante las claves internas de la sesión y sus tarjetas. */
+async function loadPendingQueue(sessionId: number) {
   const rows = await prisma.studySessionCard.findMany({
     where: { sessionId, rating: null },
     orderBy: { position: "asc" },
-    select: {
-      cardId: true,
-      card: { select: { scheduling: { select: { status: true } } } },
-    },
+    select: { card: { select: studyCardSelect } },
+  });
+  const cards = rows.map(function (row) {
+    return toStudyCardView(row.card);
+  });
+  const queue = cards.map(function (card) {
+    return toQueueItem(card.id, card.scheduling.status);
   });
 
-  return rows.map((row) => toQueueItem(row.cardId, row.card.scheduling?.status ?? "new"));
-}
-
-/** Tarjetas de la sesión con su contenido, para pintar el anverso y el reverso. */
-async function loadSessionCards(cardIds: string[]) {
-  const rows = await prisma.card.findMany({
-    where: { id: { in: cardIds } },
-    select: studyCardSelect,
-  });
-
-  const byId = new Map(rows.map((row) => [row.id, toStudyCardView(row)]));
-
-  // Se respeta el orden de la cola: una tarjeta borrada a mitad de sesión
-  // simplemente no aparece y la interfaz la descarta sin romper el índice.
-  return cardIds.flatMap((cardId) => {
-    const card = byId.get(cardId);
-
-    return card ? [card] : [];
-  });
+  return { cards, queue };
 }
 
 function toSrsSettingsView(settings: {
@@ -261,14 +246,13 @@ function toSrsSettingsView(settings: {
 }
 
 async function buildSessionState(session: StudySessionWithDeck): Promise<StudySessionState> {
-  const queue = await loadPendingQueue(session.id);
-  const [cards, settings] = await Promise.all([
-    loadSessionCards(queue.map((item) => item.cardId)),
+  const [{ cards, queue }, settings] = await Promise.all([
+    loadPendingQueue(session.id),
     loadSrsScheduleSettings(session.userId),
   ]);
 
   return {
-    session: toStudySessionView(session, await loadPendingCounts(session.id)),
+    session: toStudySessionView(session, countBuckets(queue.map(function (item) { return item.status; }))),
     cards,
     queue,
     srsSettings: toSrsSettingsView(settings),
@@ -280,27 +264,20 @@ async function buildSessionState(session: StudySessionWithDeck): Promise<StudySe
 /* ------------------------------------------------------------------------- */
 
 async function resolveDeckScope(
-  userId: string,
+  userId: number,
   deckId: string | null,
-): Promise<string[]> {
+): Promise<number[]> {
   const rows = await prisma.deck.findMany({
-    where: { userId },
+    where: { userId, uuid: deckId ?? undefined },
     select: { id: true },
   });
 
   if (rows.length === 0) {
+    if (deckId) throw new Error("El mazo no existe");
     throw new Error("Crea un mazo y añade tarjetas antes de estudiar");
   }
 
-  if (!deckId) {
-    return rows.map((row) => row.id);
-  }
-
-  if (!rows.some((row) => row.id === deckId)) {
-    throw new Error("El mazo no existe");
-  }
-
-  return [deckId];
+  return rows.map(function (row) { return row.id; });
 }
 
 /**
@@ -309,7 +286,7 @@ async function resolveDeckScope(
  * para que el historial no acumule sesiones a medias que el usuario ya no puede
  * recuperar. Reanudar una de ellas sigue siendo posible desde su propia URL.
  */
-async function closeOpenSessions(userId: string, now: Date): Promise<void> {
+async function closeOpenSessions(userId: number, now: Date): Promise<void> {
   const open = await prisma.studySession.findMany({
     where: { userId, status: { in: ["active", "paused"] } },
     select: { id: true, startedAt: true, pausedAt: true, elapsedMs: true },
@@ -334,7 +311,7 @@ async function closeOpenSessions(userId: string, now: Date): Promise<void> {
  * Cada sesión recibe su propia selección de tarjetas. No hay límite diario.
  */
 export async function startStudySession(
-  userId: string,
+  userId: number,
   input: StudyStartInput
 ): Promise<StudyStartResult> {
   const now = new Date();
@@ -359,7 +336,7 @@ export async function startStudySession(
     const created = await tx.studySession.create({
       data: {
         userId,
-        deckId: input.deckId,
+        deckId: input.deckId ? deckIds[0] : null,
         isCramMode: input.isCramMode,
       },
       select: studySessionSelect,
@@ -376,12 +353,11 @@ export async function startStudySession(
     return created;
   });
 
-  const acceptedIds = queue.map((candidate) => candidate.cardId);
+  const pending = await loadPendingQueue(session.id);
 
   return {
     session: toStudySessionView(session, counts),
-    cards: await loadSessionCards(acceptedIds),
-    queue: queue.map((candidate) => toQueueItem(candidate.cardId, candidate.status)),
+    ...pending,
     srsSettings,
     isEmpty: false,
   };
@@ -392,7 +368,7 @@ export async function startStudySession(
 /* ------------------------------------------------------------------------- */
 
 export async function getStudySession(
-  userId: string,
+  userId: number,
   sessionId: string
 ): Promise<StudySessionState> {
   const session = await getOwnedSession(userId, sessionId);
@@ -405,7 +381,7 @@ export async function getStudySession(
 }
 
 /** Sesión activa o en pausa más reciente, para ofrecer "Reanudar" (RF-020, RF-021). */
-export async function getResumableSession(userId: string): Promise<StudyResumable> {
+export async function getResumableSession(userId: number): Promise<StudyResumable> {
   const session = await prisma.studySession.findFirst({
     where: { userId, isCompleted: false, status: { in: ["active", "paused"] } },
     orderBy: { startedAt: "desc" },
@@ -440,7 +416,7 @@ function elapsedSince(startedAt: Date, pausedAt: Date | null, now: Date): number
 }
 
 export async function pauseStudySession(
-  userId: string,
+  userId: number,
   input: { sessionId: string; cardId?: string }
 ): Promise<StudyPauseResult> {
   const now = new Date();
@@ -450,13 +426,20 @@ export async function pauseStudySession(
     throw new Error("Esta sesión de estudio ya ha terminado");
   }
 
+  const entry = input.cardId
+    ? await prisma.studySessionCard.findFirstOrThrow({
+        where: { sessionId: current.id, card: { uuid: input.cardId, userId } },
+        select: { cardId: true },
+      })
+    : null;
+
   const paused = await prisma.studySession.update({
     where: { id: current.id },
     data: {
       status: "paused",
       pausedAt: now,
       // RF-019: la tarjeta visible es la que se recupera al reanudar.
-      currentCardId: input.cardId ?? null,
+      currentCardId: entry?.cardId ?? null,
       elapsedMs: current.elapsedMs + elapsedSince(current.startedAt, current.pausedAt, now),
     },
     select: studySessionSelect,
@@ -466,7 +449,7 @@ export async function pauseStudySession(
 }
 
 export async function resumeStudySession(
-  userId: string,
+  userId: number,
   input: { sessionId: string }
 ): Promise<StudySessionState> {
   const current = await getOwnedSession(userId, input.sessionId);
@@ -485,14 +468,15 @@ export async function resumeStudySession(
 
   // RF-019: la tarjeta que estaba en pantalla vuelve a ser la primera de la cola
   // para que el usuario la retome exactamente donde la dejó.
-  if (resumed.currentCardId) {
+  const currentCardId = resumed.currentCard?.uuid;
+  if (currentCardId) {
     state.queue = [
-      ...state.queue.filter((item) => item.cardId === resumed.currentCardId),
-      ...state.queue.filter((item) => item.cardId !== resumed.currentCardId),
+      ...state.queue.filter(function (item) { return item.cardId === currentCardId; }),
+      ...state.queue.filter(function (item) { return item.cardId !== currentCardId; }),
     ];
     state.cards = [
-      ...state.cards.filter((card) => card.id === resumed.currentCardId),
-      ...state.cards.filter((card) => card.id !== resumed.currentCardId),
+      ...state.cards.filter(function (card) { return card.id === currentCardId; }),
+      ...state.cards.filter(function (card) { return card.id !== currentCardId; }),
     ];
   }
 
@@ -504,7 +488,7 @@ export async function resumeStudySession(
 /* ------------------------------------------------------------------------- */
 
 export async function reviewStudyCard(
-  userId: string,
+  userId: number,
   input: { sessionId: string; cardId: string; rating: SrsRating; timeSpentMs?: number }
 ): Promise<StudyReviewResult> {
   const now = new Date();
@@ -519,9 +503,9 @@ export async function reviewStudyCard(
     throw new Error("Reanuda la sesión para poder calificar");
   }
 
-  const entry = await prisma.studySessionCard.findUnique({
-    where: { sessionId_cardId: { sessionId: session.id, cardId: input.cardId } },
-    select: { card: { select: { scheduling: { select: { status: true } } } } },
+  const entry = await prisma.studySessionCard.findFirst({
+    where: { sessionId: session.id, card: { uuid: input.cardId, userId } },
+    select: { id: true, card: { select: { scheduling: { select: { status: true } } } } },
   });
 
   if (!entry) {
@@ -561,7 +545,7 @@ export async function reviewStudyCard(
     }
 
     await tx.studySessionCard.update({
-      where: { sessionId_cardId: { sessionId: session.id, cardId: input.cardId } },
+      where: { id: entry.id },
       data: {
         rating: input.rating,
         reviewedAt: now,
@@ -634,7 +618,7 @@ interface BatchEntry {
  * perdió puede repetirse sin contar las tarjetas dos veces.
  */
 export async function reviewStudyCardsBatch(
-  userId: string,
+  userId: number,
   input: { sessionId: string; answers: StudyAnswerDraft[] }
 ): Promise<StudyReviewBatchResult> {
   const now = new Date();
@@ -683,20 +667,20 @@ export async function reviewStudyCardsBatch(
   // scheduling entran.
   const [inSession, cards] = await Promise.all([
     prisma.studySessionCard.findMany({
-      where: { sessionId: session.id, cardId: { in: cardIds } },
+      where: { sessionId: session.id, card: { uuid: { in: cardIds } } },
       select: { cardId: true },
     }),
     loadSrsReviewCards(userId, cardIds),
   ]);
 
   const inSessionIds = new Set(inSession.map((row) => row.cardId));
-  const cardsById = new Map(cards.map((card) => [card.id, card]));
+  const cardsById = new Map(cards.map(function (card) { return [card.uuid, card] as const; }));
   /** Tarjetas de la sesión que ya no admiten scheduling. */
   const notProgrammable = new Set<string>();
   /** Claves ya consumidas que no se van a programar: no queda nada que reintentar. */
   const consumedKeys = new Set<string>();
   /** Última calificación del lote de cada tarjeta, para encadenar las siguientes. */
-  const lastReview = new Map<string, AppliedSrsReviewAt>();
+  const lastReview = new Map<number, AppliedSrsReviewAt>();
   const pending: BatchEntry[] = [];
 
   for (const answer of fresh) {
@@ -704,7 +688,7 @@ export async function reviewStudyCardsBatch(
 
     // Una tarjeta ajena a la sesión no se guarda: es la única razón por la que el
     // cliente puede tener una respuesta que el servidor rechaza.
-    if (!card || !inSessionIds.has(answer.cardId)) {
+    if (!card || !inSessionIds.has(card.id)) {
       continue;
     }
 
@@ -729,7 +713,7 @@ export async function reviewStudyCardsBatch(
   // escribe historial de repasos y tampoco consume la cuota diaria. La fecha y la
   // calificación de la sesión sí se guardan en cualquier modo.
   const scheduled = pending.map((entry) => {
-    if (!settings || notProgrammable.has(entry.card.id)) {
+    if (!settings || notProgrammable.has(entry.card.uuid)) {
       return entry;
     }
 
@@ -758,7 +742,7 @@ export async function reviewStudyCardsBatch(
     const savedKeys = await prisma.$transaction(
       async (tx) => {
         const saved: string[] = [];
-        const deckIds = new Set<string>();
+        const deckIds = new Set<number>();
         const reviews: Prisma.CardReviewUncheckedCreateInput[] = [];
         const dailyStats = new Map<string, DailyStatsAccumulator>();
         const totals = {
@@ -937,7 +921,7 @@ function accumulateDailyStats(
 
 async function writeDailyStats(
   tx: Prisma.TransactionClient,
-  userId: string,
+  userId: number,
   bucket: DailyStatsAccumulator
 ): Promise<void> {
   await tx.dailyStudyStats.upsert({
@@ -969,7 +953,7 @@ async function writeDailyStats(
 
 async function bumpDailyStats(
   tx: Prisma.TransactionClient,
-  userId: string,
+  userId: number,
   rating: SrsRating,
   previousStatus: string,
   timeSpentMs: number,
@@ -1010,7 +994,7 @@ function buildSummary(session: StudySessionWithDeck, counts: StudyQueueCounts): 
 }
 
 export async function completeStudySession(
-  userId: string,
+  userId: number,
   input: { sessionId: string }
 ): Promise<StudySummary> {
   const now = new Date();
@@ -1034,7 +1018,7 @@ export async function completeStudySession(
 }
 
 export async function getStudySummary(
-  userId: string,
+  userId: number,
   input: { sessionId: string }
 ): Promise<StudySummary> {
   const session = await getOwnedSession(userId, input.sessionId);
@@ -1054,7 +1038,7 @@ export async function getStudySummary(
  * suspendidas entran en la sesión.
  */
 export async function getStudyOverview(
-  userId: string,
+  userId: number,
   input: { deckId?: string | null; languageId?: string | null }
 ): Promise<StudyOverview> {
   const resumable = await getResumableSession(userId);
@@ -1070,8 +1054,8 @@ export async function getStudyOverview(
       slug: true,
       isArchived: true,
       lastStudiedAt: true,
-      languageId: true,
-      language: { select: { id: true, code: true, name: true, flag: true } },
+      uuid: true,
+      language: { select: { uuid: true, code: true, name: true, flag: true } },
     },
   });
 
@@ -1097,7 +1081,7 @@ export async function getStudyOverview(
     row.scheduling ? [{ deckId: row.deckId, status: row.scheduling.status }] : []
   );
 
-  const perDeck = new Map<string, string[]>();
+  const perDeck = new Map<number, string[]>();
 
   for (const deck of decks) {
     perDeck.set(deck.id, []);
@@ -1117,7 +1101,7 @@ export async function getStudyOverview(
       : null;
 
   const visibleDecks = activeLanguageId
-    ? decks.filter((deck) => deck.languageId === activeLanguageId)
+    ? decks.filter(function (deck) { return deck.language?.uuid === activeLanguageId; })
     : decks;
 
   const options: StudyDeckOption[] = visibleDecks
@@ -1125,11 +1109,11 @@ export async function getStudyOverview(
       const statuses = perDeck.get(deck.id) ?? [];
 
       return {
-        id: deck.id,
+        id: deck.uuid,
         name: deck.name,
         slug: deck.slug,
         isArchived: deck.isArchived,
-        language: deck.language,
+        language: languageRef(deck.language),
         counts: countBuckets(statuses),
         totalCards: statuses.length,
         lastStudiedAt: deck.lastStudiedAt ? deck.lastStudiedAt.toISOString() : null,
@@ -1138,7 +1122,7 @@ export async function getStudyOverview(
     .sort((a, b) => a.name.localeCompare(b.name, "es"));
 
   const scopeIds = visibleDecks
-    .filter(function (deck) { return !input.deckId || deck.id === input.deckId; })
+    .filter(function (deck) { return !input.deckId || deck.uuid === input.deckId; })
     .map((deck) => deck.id);
 
   const inScope = classified.filter((row) => scopeIds.includes(row.deckId));
@@ -1165,21 +1149,21 @@ export async function getStudyOverview(
  */
 function buildLanguageFilters(
   languages: { id: string; code: string; name: string; flag: string | null }[],
-  decks: { id: string; languageId: string | null }[],
-  perDeck: Map<string, string[]>
+  decks: { id: number; language: { uuid: string } | null }[],
+  perDeck: Map<number, string[]>
 ): StudyLanguageFilter[] {
   const deckCountByLanguage = new Map<string, number>();
   const cardCountByLanguage = new Map<string, number>();
 
   for (const deck of decks) {
-    if (!deck.languageId) {
+    if (!deck.language) {
       continue;
     }
 
-    deckCountByLanguage.set(deck.languageId, (deckCountByLanguage.get(deck.languageId) ?? 0) + 1);
+    deckCountByLanguage.set(deck.language.uuid, (deckCountByLanguage.get(deck.language.uuid) ?? 0) + 1);
     cardCountByLanguage.set(
-      deck.languageId,
-      (cardCountByLanguage.get(deck.languageId) ?? 0) + (perDeck.get(deck.id)?.length ?? 0)
+      deck.language.uuid,
+      (cardCountByLanguage.get(deck.language.uuid) ?? 0) + (perDeck.get(deck.id)?.length ?? 0)
     );
   }
 
@@ -1198,7 +1182,7 @@ function buildLanguageFilters(
 /* ------------------------------------------------------------------------- */
 
 export async function getStudyHistory(
-  userId: string,
+  userId: number,
   input: { page: number; pageSize: number }
 ): Promise<StudyHistoryResult> {
   const where = { userId, isCompleted: true } satisfies Prisma.StudySessionWhereInput;
@@ -1246,7 +1230,7 @@ export async function getStudyHistory(
 }
 
 export async function getDailyStudyStats(
-  userId: string,
+  userId: number,
   input: { days: number }
 ): Promise<StudyDailyStatsResult> {
   const now = new Date();

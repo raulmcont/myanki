@@ -34,8 +34,8 @@ interface RawScheduling {
 }
 
 interface RawCard {
-  id: string;
-  deck: { id: string; name: string; slug: string };
+  uuid: string;
+  deck: { uuid: string; name: string; slug: string };
   cardType: string;
   front: string;
   back: string;
@@ -83,8 +83,8 @@ export function toCardListItem(
   extraFields: (value: unknown) => CardExtraFields
 ): CardListItem {
   return {
-    id: raw.id,
-    deck: raw.deck,
+    id: raw.uuid,
+    deck: { id: raw.deck.uuid, name: raw.deck.name, slug: raw.deck.slug },
     ...basicSides(raw),
     extraFields: extraFields(raw.extraFields),
     imageUrl: raw.imageUrl,

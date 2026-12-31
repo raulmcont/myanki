@@ -7,7 +7,7 @@ import type { StudyQueueCounts } from "@/types/study";
  * partir de Prisma con lo mínimo que hace falta para ordenarla.
  */
 export interface StudyQueueCandidate {
-  cardId: string;
+  cardId: number;
   lastRating?: string;
   status: CardStatus;
   /**

@@ -41,6 +41,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 ## 6. Base de Datos
 - **ORM:** Utilizar **Prisma** como ORM para PostgreSQL.
 - Los modelos deben definirse en `prisma/schema.prisma`.
+- Cada modelo tendrá un `id Int @id @default(autoincrement())` interno y un `uuid String @unique @default(uuid())` público y estable. Usar claves foráneas enteras que referencien el id interno para reducir el tamaño de los índices y el coste de los JOIN. En el frontend, URLs, sesiones de autenticación y contratos públicos, usar solo UUID (también en campos llamados id). Resolverlos en el servidor verificando la propiedad de los datos.
 
 ## 7. UI, Estilos y Tailwind CSS
 - **Colores Semánticos Principales:** Utilizar siempre variables semánticas de Tailwind para la estructura de la UI (`bg-primary`, `text-primary`, `border-primary`, `bg-secondary`, etc.).

@@ -15,6 +15,7 @@ import {
 } from "@/lib/validation/deck";
 import {
   ensureUserLanguages,
+  languageRef,
   resolveDeckLanguageId,
   resolveLanguageIdByCode,
 } from "@/server/languages";
@@ -48,18 +49,18 @@ const MAX_SLUG_ATTEMPTS = 100;
 
 /** Idioma del mazo, aplanado a la referencia que consumen las vistas. */
 const languageRefSelect = {
-  id: true,
+  uuid: true,
   code: true,
   name: true,
   flag: true,
 } satisfies Prisma.LanguageSelect;
 
 const deckSelect = {
+  uuid: true,
   id: true,
   name: true,
   slug: true,
   description: true,
-  languageId: true,
   language: { select: languageRefSelect },
   isArchived: true,
   createdAt: true,
@@ -77,7 +78,7 @@ function endOfTodayUtc(): Date {
   );
 }
 
-async function loadDeckRows(userId: string): Promise<DeckRow[]> {
+async function loadDeckRows(userId: number): Promise<DeckRow[]> {
   return prisma.deck.findMany({
     where: { userId },
     select: deckSelect,
@@ -89,7 +90,7 @@ async function loadDeckRows(userId: string): Promise<DeckRow[]> {
  * Se mantienen en memoria porque la tabla `deck_stats` todavía no se recalcula
  * de forma periódica (las tarjetas aún no se estudian hasta el módulo de SRS).
  */
-async function loadStatsByDeck(userId: string): Promise<Map<string, DeckStatsView>> {
+async function loadStatsByDeck(userId: number): Promise<Map<number, DeckStatsView>> {
   const cards = await prisma.card.findMany({
     where: { userId, isSuspended: false },
     select: {
@@ -99,7 +100,7 @@ async function loadStatsByDeck(userId: string): Promise<Map<string, DeckStatsVie
   });
 
   const dueLimit = endOfTodayUtc();
-  const statsByDeck = new Map<string, DeckStatsView>();
+  const statsByDeck = new Map<number, DeckStatsView>();
 
   for (const card of cards) {
     const stats = statsByDeck.get(card.deckId) ?? { ...EMPTY_STATS };
@@ -127,9 +128,9 @@ async function loadStatsByDeck(userId: string): Promise<Map<string, DeckStatsVie
 }
 
 async function buildUniqueSlug(
-  userId: string,
+  userId: number,
   name: string,
-  excludeDeckId?: string
+  excludeDeckId?: number
 ): Promise<string> {
   const base = slugify(name);
   let candidate = base;
@@ -155,9 +156,9 @@ async function buildUniqueSlug(
   return `${base.slice(0, 90)}-${crypto.randomUUID().slice(0, 6)}`;
 }
 
-async function getOwnedDeck(userId: string, deckId: string): Promise<DeckRow> {
+async function getOwnedDeck(userId: number, deckId: string): Promise<DeckRow> {
   const deck = await prisma.deck.findFirst({
-    where: { id: deckId, userId },
+    where: { uuid: deckId, userId },
     select: deckSelect,
   });
 
@@ -169,8 +170,8 @@ async function getOwnedDeck(userId: string, deckId: string): Promise<DeckRow> {
 }
 
 async function computeImpact(
-  userId: string,
-  deckId: string
+  userId: number,
+  deckId: number
 ): Promise<DeckDeleteImpact> {
 
   const cardCount = await prisma.card.count({
@@ -182,16 +183,16 @@ async function computeImpact(
 
 function toSummary(
   deck: DeckRow,
-  statsByDeck: Map<string, DeckStatsView>
+  statsByDeck: Map<number, DeckStatsView>
 ): DeckSummary {
   const stats = statsByDeck.get(deck.id) ?? EMPTY_STATS;
 
   return {
-    id: deck.id,
+    id: deck.uuid,
     name: deck.name,
     slug: deck.slug,
     description: deck.description,
-    language: deck.language,
+    language: languageRef(deck.language),
     isArchived: deck.isArchived,
     createdAt: deck.createdAt.toISOString(),
     updatedAt: deck.updatedAt.toISOString(),
@@ -201,8 +202,8 @@ function toSummary(
 }
 
 async function buildTransferDeck(
-  userId: string,
-  deckId: string,
+  userId: number,
+  deckId: number,
   leastPracticed = false,
 ): Promise<TransferDeck> {
   const deck = await prisma.deck.findFirst({
@@ -367,7 +368,7 @@ export const decksRouter = {
         }
 
         data.language = input.languageId
-          ? { connect: { id: input.languageId } }
+          ? { connect: { uuid: input.languageId } }
           : { disconnect: true };
       }
 
@@ -597,7 +598,7 @@ export const decksRouter = {
       }
 
       return {
-        deckId: targetDeck.id,
+        deckId: targetDeck.uuid,
         deckSlug: targetDeck.slug,
         createdDeck,
         createdCards,

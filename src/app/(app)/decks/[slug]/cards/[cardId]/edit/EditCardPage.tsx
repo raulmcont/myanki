@@ -7,7 +7,6 @@ import CardForm from "@/components/forms/CardForm";
 import DeleteCardsDialog from "@/components/cards/DeleteCardsDialog";
 import MoveCardsModal from "@/components/cards/MoveCardsModal";
 import CardStatusBadge from "@/components/cards/CardStatusBadge";
-import { getCardTypeLabel } from "@/constants/cards";
 import { formatDate } from "@/lib/format";
 import type { CardDetail } from "@/types/card";
 import type { LanguageRef } from "@/types/language";
@@ -78,9 +77,6 @@ export default function EditCardPage({
         <h1 className="text-2xl font-bold text-primary sm:text-3xl">Editar tarjeta</h1>
 
         <div className="flex flex-wrap items-center gap-2 text-xs text-secondary-foreground">
-          <span className="rounded-full bg-secondary px-2 py-0.5 font-medium text-secondary-foreground-foreground">
-            {getCardTypeLabel(card.cardType)}
-          </span>
           <CardStatusBadge status={card.isSuspended ? "suspended" : card.scheduling.status} long />
           <span>Creada: {formatDate(card.createdAt)}</span>
           <span>
@@ -96,7 +92,6 @@ export default function EditCardPage({
           deckLanguage={deckLanguage}
           initialValues={{
             id: card.id,
-            cardType: card.cardType,
             front: card.front,
             back: card.back,
             extraFields: card.extraFields,

@@ -1,3 +1,4 @@
+import { basicSides } from "@/lib/cards/cloze";
 import { CARD_STATUS_FILTERS, type CardStatus, type CardStatusFilter } from "@/constants/cards";
 import type { CardExtraFields, CardListItem, CardSchedulingView } from "@/types/card";
 
@@ -84,9 +85,7 @@ export function toCardListItem(
   return {
     id: raw.id,
     deck: raw.deck,
-    cardType: raw.cardType as CardListItem["cardType"],
-    front: raw.front,
-    back: raw.back,
+    ...basicSides(raw),
     extraFields: extraFields(raw.extraFields),
     imageUrl: raw.imageUrl,
     audioUrl: raw.audioUrl,

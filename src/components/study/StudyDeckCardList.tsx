@@ -1,7 +1,6 @@
 "use client";
 
-import { getCardTypeLabel } from "@/constants/cards";
-import { formatDate, formatNumber } from "@/lib/format";
+import { formatDate, formatDateTime, formatNumber } from "@/lib/format";
 import { sortExtraFields } from "@/lib/cards/extra-fields";
 import CardPreview from "@/components/cards/CardPreview";
 import CardStatusBadge from "@/components/cards/CardStatusBadge";
@@ -14,7 +13,6 @@ interface StudyDeckCardListProps {
 
 function CardRow({ card }: { card: StudyDeckCardView }) {
   const extraFields = sortExtraFields(card.extraFields);
-  const isCloze = card.cardType === "cloze";
 
   return (
     <li className="border-b border-border last:border-b-0">
@@ -23,7 +21,7 @@ function CardRow({ card }: { card: StudyDeckCardView }) {
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-secondary-foreground">
             Anverso
           </p>
-          <CardPreview front={card.front} isCloze={isCloze} clamp={3} />
+          <CardPreview front={card.front} clamp={3} />
         </div>
 
         <div className="min-w-0">
@@ -39,15 +37,15 @@ function CardRow({ card }: { card: StudyDeckCardView }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-3 text-xs text-secondary-foreground">
-        <span className="rounded-full bg-secondary px-2 py-0.5 font-medium text-secondary-foreground-foreground">
-          {getCardTypeLabel(card.cardType)}
-        </span>
         <CardStatusBadge status={card.isSuspended ? "suspended" : card.status} />
         <span>
           Estudios: <strong className="font-semibold text-primary">{formatNumber(card.studyCount)}</strong>
         </span>
-        {card.dueDate && !card.isSuspended && (
-          <span>Próximo repaso: {formatDate(card.dueDate)}</span>
+        {card.lastReviewedAt && (
+          <span>
+            Último estudio: {formatDateTime(card.lastReviewedAt)}
+            {card.lastRating && (card.lastRating === "good" || card.lastRating === "easy" ? " · Sí" : " · No")}
+          </span>
         )}
         <span>Creada: {formatDate(card.createdAt)}</span>
         {extraFields.map(([key, value]) => (

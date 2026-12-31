@@ -1,5 +1,6 @@
+import { basicSides } from "@/lib/cards/cloze";
 import type { Prisma } from "@prisma/client";
-import { isCardColorTag, isCardStatus, isCardType } from "@/constants/cards";
+import { isCardColorTag, isCardStatus } from "@/constants/cards";
 import { isStudySessionStatus } from "@/constants/study";
 import { normalizeExtraFields } from "@/lib/cards/extra-fields";
 import { toNumber } from "@/lib/cards/serialize";
@@ -79,9 +80,7 @@ export function toStudyCardView(row: StudyCardRow): StudyCardView {
     id: row.id,
     deckId: row.deckId,
     deckName: row.deck.name,
-    cardType: isCardType(row.cardType) ? row.cardType : "basic",
-    front: row.front,
-    back: row.back,
+    ...basicSides(row),
     extraFields: normalizeExtraFields(row.extraFields),
     imageUrl: row.imageUrl,
     audioUrl: row.audioUrl,
@@ -102,7 +101,14 @@ export function toStudyCardView(row: StudyCardRow): StudyCardView {
 }
 
 /** Tarjeta concreta de un mazo, tal y como se muestra en la pantalla de estudio. */
+export const latestStudyReview = {
+  orderBy: { reviewedAt: "desc" },
+  take: 1,
+  select: { rating: true },
+} as const;
+
 export const studyDeckCardSelect = {
+  reviews: latestStudyReview,
   id: true,
   cardType: true,
   front: true,
@@ -138,15 +144,14 @@ export function toStudyDeckCardView(
 
   return {
     id: row.id,
-    cardType: isCardType(row.cardType) ? row.cardType : "basic",
-    front: row.front,
-    back: row.back,
+    ...basicSides(row),
     extraFields: normalizeExtraFields(row.extraFields),
     imageUrl: row.imageUrl,
     audioUrl: row.audioUrl,
     colorTag: row.colorTag && isCardColorTag(row.colorTag) ? row.colorTag : null,
     isSuspended: row.isSuspended,
     status: isCardStatus(row.scheduling.status) ? row.scheduling.status : "new",
+    lastRating: row.reviews[0]?.rating ?? null,
     studyCount: row.scheduling.repetitions + row.scheduling.lapses,
     dueDate: row.scheduling.dueDate ? row.scheduling.dueDate.toISOString() : null,
     lastReviewedAt: row.scheduling.lastReviewedAt

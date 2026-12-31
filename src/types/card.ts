@@ -1,6 +1,6 @@
-import type { CardColorTag, CardStatus, CardStatusFilter, CardType } from "@/constants/cards";
+import type { CardColorTag, CardStatus, CardStatusFilter } from "@/constants/cards";
 
-export type { CardColorTag, CardStatus, CardStatusFilter, CardType };
+export type { CardColorTag, CardStatus, CardStatusFilter };
 
 /** Campos personalizados de la tarjeta. Siempre valores de texto. */
 export type CardExtraFields = Record<string, string>;
@@ -26,7 +26,6 @@ export interface CardDeckRef {
 export interface CardListItem {
   id: string;
   deck: CardDeckRef;
-  cardType: CardType;
   front: string;
   back: string;
   extraFields: CardExtraFields;

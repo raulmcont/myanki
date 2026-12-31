@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CARD_COLOR_TAGS, CARD_STATUS_FILTERS, CARD_TYPES } from "@/constants/cards";
+import { CARD_COLOR_TAGS, CARD_STATUS_FILTERS } from "@/constants/cards";
 import { MAX_IMPORT_LENGTH } from "@/lib/validation/deck";
 
 export const MAX_CARD_SIDE_LENGTH = 20_000;
@@ -13,7 +13,6 @@ export const CARD_PAGE_SIZE = 0;
 export const CARD_PAGE_SIZES = [CARD_PAGE_SIZE, 20, 50, 100] as const;
 export const MAX_MEDIA_URL_LENGTH = 500;
 
-export const cardTypeSchema = z.enum(CARD_TYPES, { error: "Selecciona un tipo de tarjeta válido" });
 
 export const cardColorTagSchema = z.enum(CARD_COLOR_TAGS);
 
@@ -103,7 +102,6 @@ export const cardListInputSchema = z.object({
 
 export const cardCreateInputSchema = z.object({
   deckId: z.string().uuid("Mazo no encontrado"),
-  cardType: cardTypeSchema.default("basic"),
   front: cardSideSchema,
   back: cardBackSchema.default(""),
   extraFields: cardExtraFieldsSchema.default([]),
@@ -119,13 +117,11 @@ export const cardBatchCreateInputSchema = z.object({
     .string()
     .min(1, "Escribe al menos una tarjeta")
     .max(MAX_IMPORT_LENGTH, "El contenido es demasiado largo"),
-  cardType: cardTypeSchema.default("basic"),
   colorTag: cardColorTagSchema.nullish(),
 });
 
 export const cardUpdateInputSchema = z.object({
   id: cardIdSchema,
-  cardType: cardTypeSchema.optional(),
   front: cardSideSchema.optional(),
   back: cardBackSchema.optional(),
   extraFields: cardExtraFieldsSchema.optional(),

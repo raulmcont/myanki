@@ -15,8 +15,7 @@ import {
 } from "@/server/actions";
 import { getErrorMessage, isError, isSuccess } from "@/lib/orpc";
 import { getYesNoRatingFromShortcut } from "@/constants/srs";
-import { STUDY_RATING_COUNTER_FIELD, STUDY_TIMER_INTERVAL_MS } from "@/constants/study";
-import { applyLocalReview } from "@/lib/study/local-review";
+import { STUDY_RATING_COUNTER_FIELD } from "@/constants/study";
 import { countBuckets } from "@/lib/study/queue";
 import { audioPreferenceStore } from "@/lib/study/audio-preference";
 import {
@@ -36,13 +35,6 @@ import type {
 interface QueueEntry {
   cardId: string;
   bucket: StudyCountBucket;
-  /** Momento (epoch ms) en el que la tarjeta vuelve a estar disponible. */
-  dueAt: number;
-}
-
-/** Respuesta calificada en el cliente y pendiente de enviarse al servidor. */
-interface SessionAnswer extends StudyAnswerDraft {
-  intervalLabel: string;
 }
 
 interface StudySessionPageProps {
@@ -52,7 +44,7 @@ interface StudySessionPageProps {
 const REVEAL_KEYS = [" ", "spacebar", "enter"];
 
 function toQueueEntries(queue: StudyQueueItemView[]): QueueEntry[] {
-  return queue.map((item) => ({ cardId: item.cardId, bucket: item.bucket, dueAt: 0 }));
+  return queue.map((item) => ({ cardId: item.cardId, bucket: item.bucket }));
 }
 
 interface SessionActionProps {
@@ -130,22 +122,6 @@ function PauseOverlay({ isPaused, isBusy, onResume, onFinish }: PauseOverlayProp
 
 /**
  * Interfaz de estudio (spec 05). Toda la interacción ocurre en el cliente.
- *
- * El planificador también: calificar no hace ninguna ida al servidor. El SRS se
- * resuelve en el navegador con el mismo algoritmo que usa el servidor y la
- * respuesta se guarda en memoria, así que la tarjeta siguiente aparece en el mismo
- * instante en que se pulsa. Al agotarse la cola —o al pausar o cerrar— todas las
- * respuestas viajan en un único lote. Cada una lleva una clave estable, de modo que
- * reenviar el lote tras un fallo no las cuenta dos veces, y además quedan en
- * `localStorage` para no perderlas si se cierra la pestaña a media sesión.
- *
- * - RF-006: el anverso va centrado y sin distracciones.
- * - RF-007: clic o barra espaciadora revelan el reverso.
- * - RF-025: dos botones, "Sí" y "No", con el intervalo previsto y atajos S/1 y N/2.
- * - RF-011: las flechas recorren las tarjetas ya respondidas.
- * - RF-012 / RF-013 / RF-014: contadores y tiempo en vivo.
- * - RF-019 / RF-020: pausa y reanudación con la tarjeta conservada.
- * - RF-022 / RF-023: el modo cram no programa nada.
  */
 export default function StudySessionPage({ initialState }: StudySessionPageProps) {
   const router = useRouter();
@@ -161,21 +137,15 @@ export default function StudySessionPage({ initialState }: StudySessionPageProps
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Respuestas calificadas en el cliente, las guardadas y las que no. */
-  const [answers, setAnswers] = useState<SessionAnswer[]>([]);
-  /** Índice dentro de `answers` de la tarjeta que se está revisando, o `null`. */
-  const [reviewIndex, setReviewIndex] = useState<number | null>(null);
+  const [answers, setAnswers] = useState<StudyAnswerDraft[]>([]);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
-  /** Reloj en vivo de la sesión: se reinicia con cada respuesta para no contar la ida y vuelta. */
-  const [clockBase, setClockBase] = useState<number>(() => Date.now());
   /** Momento en el que se califica la tarjeta actual. */
   const [shownAt, setShownAt] = useState<number>(() => Date.now());
-  /** Reloj de referencia, actualizado una vez por segundo. */
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   // Refs espejo del estado. Los manejadores de teclado y el envío del lote se
   // registran una sola vez y leen siempre el valor más reciente sin depender de él.
-  const answersRef = useRef<SessionAnswer[]>([]);
+  const answersRef = useRef<StudyAnswerDraft[]>([]);
   const cardsRef = useRef(cards);
   const queueRef = useRef(queue);
   /** Envío del lote en curso, para no lanzar dos a la vez. */
@@ -195,14 +165,6 @@ export default function StudySessionPage({ initialState }: StudySessionPageProps
     audioPreferenceStore.getServerSnapshot
   );
 
-  // Reloj de un segundo: mueve el temporizador (RF-014) y hace aparecer las
-  // tarjetas de aprendizaje cuando vence su retardo.
-  useEffect(() => {
-    const timer = window.setInterval(() => setNowMs(Date.now()), STUDY_TIMER_INTERVAL_MS);
-
-    return () => window.clearInterval(timer);
-  }, []);
-
   useEffect(() => {
     function handleFullscreenChange() {
       setIsFullscreen(document.fullscreenElement !== null);
@@ -213,39 +175,10 @@ export default function StudySessionPage({ initialState }: StudySessionPageProps
     return () => document.removeEventListener("fullscreenchange", handleFullscreenChange);
   }, []);
 
-  // Al volver a la pestaña se reinicia el reloj: el tiempo en otra pestaña no
-  // cuenta como tiempo de estudio.
-  useEffect(() => {
-    function handleVisibilityChange() {
-      if (document.visibilityState === "visible") {
-        setNowMs(Date.now());
-        setClockBase(Date.now());
-      }
-    }
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
-    return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
-  }, []);
-
-  const elapsedMs = session.elapsedMs + (isPaused ? 0 : Math.max(0, nowMs - clockBase));
-
-  /**
-   * Primera tarjeta lista de la cola: el aprendizaje tiene prioridad sobre el
-   * resto. Como `nowMs` cambia cada segundo, una tarjeta de aprendizaje aparece en
-   * cuanto vence su retardo.
-   */
-  const activeEntry = queue.find((entry) => entry.dueAt <= nowMs) ?? null;
+  const activeEntry = queue[0] ?? null;
 
   const activeCard = activeEntry ? (cards.get(activeEntry.cardId) ?? null) : null;
-  const isBrowsing = reviewIndex !== null;
-  const browsedCard = isBrowsing ? (cards.get(answers[reviewIndex as number]?.cardId ?? "") ?? null) : null;
   const isFinished = queue.length === 0;
-  const isWaiting = activeCard === null && queue.length > 0;
-  const waitingSeconds =
-    isWaiting && queue.length > 0
-      ? Math.max(0, Math.ceil((Math.min(...queue.map((entry) => entry.dueAt)) - nowMs) / 1000))
-      : 0;
   const unsyncedCount = answers.length - syncedKeysRef.current.size;
 
   // Los contadores salen de la cola local: como contiene exactamente las tarjetas
@@ -280,7 +213,7 @@ export default function StudySessionPage({ initialState }: StudySessionPageProps
       return syncingRef.current;
     }
 
-    const pending = pendingAnswers();
+    let pending = pendingAnswers();
 
     if (pending.length === 0) {
       return Promise.resolve(true);
@@ -291,30 +224,37 @@ export default function StudySessionPage({ initialState }: StudySessionPageProps
 
     const inFlight = (async () => {
       try {
-        const result = await reviewStudyCardsBatchAction({ sessionId, answers: pending });
+        while (pending.length > 0) {
+          const result = await reviewStudyCardsBatchAction({ sessionId, answers: pending });
 
-        if (isError(result)) {
-          setError(getErrorMessage(result[1].message, "No se pudieron guardar las respuestas"));
+          if (isError(result)) {
+            setError(getErrorMessage(result[1].message, "No se pudieron guardar las respuestas"));
 
-          return false;
-        }
-
-        for (const key of result[0].savedKeys) {
-          syncedKeysRef.current.add(key);
-        }
-
-        // Una tarjeta borrada a mitad de sesión ya no está en la cola del servidor
-        // y su respuesta no se puede guardar: se marca como resuelta para no
-        // reintentarla eternamente.
-        for (const answer of pending) {
-          if (!cardsRef.current.has(answer.cardId)) {
-            syncedKeysRef.current.add(answer.key);
+            return false;
           }
+
+          for (const key of result[0].savedKeys) {
+            syncedKeysRef.current.add(key);
+          }
+
+          // Una tarjeta borrada a mitad de sesión ya no está en la cola del servidor
+          // y su respuesta no se puede guardar: se marca como resuelta para no
+          // reintentarla eternamente.
+          for (const answer of pending) {
+            if (!cardsRef.current.has(answer.cardId)) {
+              syncedKeysRef.current.add(answer.key);
+            }
+          }
+
+          persistPending();
+          const remaining = pendingAnswers();
+          if (remaining.some(function (item) { return pending.includes(item); })) {
+            setError("Hay respuestas sin guardar. Vuelve a intentarlo.");
+            return false;
+          }
+          pending = remaining;
         }
-
-        persistPending();
-
-        return pendingAnswers().length === 0;
+        return true;
       } catch {
         setError("Error de conexión. Las respuestas se guardarán al volver a abrir la sesión.");
 
@@ -341,19 +281,13 @@ export default function StudySessionPage({ initialState }: StudySessionPageProps
       return;
     }
 
-    answersRef.current = recovered.map((answer) => ({ ...answer, intervalLabel: "" }));
+    answersRef.current = recovered;
+    const answered = new Set(recovered.map(function (answer) { return answer.cardId; }));
+    queueRef.current = queueRef.current.filter(function (entry) { return !answered.has(entry.cardId); });
+    setQueue(queueRef.current);
     setAnswers(answersRef.current);
-
-    void (async () => {
-      const synced = await syncAnswers();
-
-      // La cola la reconstruye el servidor, así que hay que volver a pintar para
-      // que desaparezcan las tarjetas que ya estaban respondidas.
-      if (synced) {
-        router.refresh();
-      }
-    })();
-  }, [sessionId, syncAnswers, router]);
+    void syncAnswers();
+  }, [sessionId, syncAnswers]);
 
   function toggleFullscreen() {
     if (document.fullscreenElement) {
@@ -369,22 +303,15 @@ export default function StudySessionPage({ initialState }: StudySessionPageProps
   }
 
   function handleReveal() {
-    if (isPaused || isBusy || isBrowsing || !activeCard || revealed) {
+    if (isPaused || isBusy || !activeCard || revealed) {
       return;
     }
 
     setRevealed(true);
   }
 
-  /**
-   * Califica la tarjeta visible sin tocar el servidor.
-   *
-   * El planificador corre en el navegador, así que la tarjeta siguiente está lista
-   * en el mismo instante en que se pulsa. La respuesta se apila y sale con las
-   * demás al recorrer la cola.
-   */
   function handleRate(rating: SrsRating) {
-    if (isPaused || isBusy || !activeEntry || !activeCard || !revealed) {
+    if (isPaused || isBusy || !activeEntry || !activeCard || !revealed || queueRef.current[0] !== activeEntry) {
       return;
     }
 
@@ -392,24 +319,14 @@ export default function StudySessionPage({ initialState }: StudySessionPageProps
 
     const now = new Date();
     const cardId = activeEntry.cardId;
-    const outcome = applyLocalReview({
-      card: activeCard,
-      rating,
-      settings: initialState.srsSettings,
-      isCramMode: session.isCramMode,
-      now,
-    });
 
     const timeSpentMs = Math.max(0, now.getTime() - shownAt);
-    const answer: SessionAnswer = {
-      // La clave identifica la respuesta de forma estable: la misma tarjeta
-      // calificada dos veces son dos respuestas distintas.
-      key: `${cardId}#${answersRef.current.length}`,
+    const answer: StudyAnswerDraft = {
+      key: cardId,
       cardId,
       rating,
       timeSpentMs,
       reviewedAt: now.toISOString(),
-      intervalLabel: outcome.intervalLabel,
     };
 
     const nextAnswers = [...answersRef.current, answer];
@@ -417,21 +334,8 @@ export default function StudySessionPage({ initialState }: StudySessionPageProps
     answersRef.current = nextAnswers;
     setAnswers(nextAnswers);
     persistPending();
-
-    // El scheduling local se actualiza para que un segundo paso de aprendizaje se
-    // calcule sobre el estado ya avanzado y no sobre el de entrada a la sesión.
-    setCards((current) => {
-      const next = new Map(current);
-      next.set(cardId, { ...activeCard, scheduling: outcome.scheduling });
-      return next;
-    });
-
-    const rest = queueRef.current.filter((entry) => entry.cardId !== cardId);
-    const nextQueue: QueueEntry[] =
-      outcome.nextDueAt !== null
-        ? [{ cardId, bucket: outcome.bucket, dueAt: outcome.nextDueAt }, ...rest]
-        : rest;
-
+    // Una respuesta consume la tarjeta tanto si se sabía como si se falló.
+    const nextQueue = queueRef.current.slice(1);
     queueRef.current = nextQueue;
     setQueue(nextQueue);
 
@@ -444,16 +348,13 @@ export default function StudySessionPage({ initialState }: StudySessionPageProps
       [counterField]: current[counterField] + 1,
     }));
 
-    setClockBase(now.getTime());
     setShownAt(now.getTime());
     setRevealed(false);
-    setReviewIndex(null);
 
-    // La sesión solo termina cuando no queda nada en la cola local: una tarjeta de
-    // aprendizaje que reaparece más tarde sigue formando parte de ella. Es el
-    // momento de mandar todo lo acumulado.
     if (nextQueue.length === 0) {
       void finishSession();
+    } else {
+      void syncAnswers();
     }
   }
 
@@ -511,7 +412,6 @@ export default function StudySessionPage({ initialState }: StudySessionPageProps
       if (isSuccess(result)) {
         // El tiempo se congela con el valor que devuelve el servidor.
         setSession(result[0].session);
-        setClockBase(Date.now());
         setIsPaused(true);
       }
     } catch {
@@ -543,10 +443,8 @@ export default function StudySessionPage({ initialState }: StudySessionPageProps
         setQueue(nextQueue);
         cardsRef.current = nextCards;
         queueRef.current = nextQueue;
-        setClockBase(Date.now());
         setShownAt(Date.now());
         setRevealed(false);
-        setReviewIndex(null);
         setIsPaused(false);
       }
     } catch {
@@ -556,37 +454,14 @@ export default function StudySessionPage({ initialState }: StudySessionPageProps
     }
   }
 
-  // RF-011: las flechas recorren, en solo lectura, las tarjetas ya respondidas.
-  const handlePrevious = useCallback(() => {
-    setReviewIndex((current) => {
-      if (current === null) {
-        return answersRef.current.length > 0 ? answersRef.current.length - 1 : null;
-      }
-
-      return current > 0 ? current - 1 : current;
-    });
-  }, []);
-
-  const handleNext = useCallback(() => {
-    setReviewIndex((current) => {
-      const total = answersRef.current.length;
-
-      if (current === null || current >= total - 1) {
-        return null;
-      }
-
-      return current + 1;
-    });
-  }, []);
-
   // El manejador de teclado se registra una sola vez: los closures leen el estado
   // más reciente a través de refs en lugar de depender de él.
-  const latestRef = useRef({ revealed, isPaused, isFinished, isBrowsing });
-  const handlersRef = useRef({ handleReveal, handleRate, handlePause, handlePrevious, handleNext });
+  const latestRef = useRef({ revealed, isPaused, isFinished });
+  const handlersRef = useRef({ handleReveal, handleRate, handlePause });
 
   useEffect(() => {
-    latestRef.current = { revealed, isPaused, isFinished, isBrowsing };
-    handlersRef.current = { handleReveal, handleRate, handlePause, handlePrevious, handleNext };
+    latestRef.current = { revealed, isPaused, isFinished };
+    handlersRef.current = { handleReveal, handleRate, handlePause };
   });
 
   useEffect(() => {
@@ -597,7 +472,7 @@ export default function StudySessionPage({ initialState }: StudySessionPageProps
         return;
       }
 
-      if (event.metaKey || event.ctrlKey || event.altKey) {
+      if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) {
         return;
       }
 
@@ -615,25 +490,7 @@ export default function StudySessionPage({ initialState }: StudySessionPageProps
         return;
       }
 
-      if (key === "arrowleft") {
-        event.preventDefault();
-        handlers.handlePrevious();
-        return;
-      }
-
-      if (key === "arrowright") {
-        event.preventDefault();
-        handlers.handleNext();
-        return;
-      }
-
       if (state.isPaused || state.isFinished) {
-        return;
-      }
-
-      // Mientras se revisa una tarjeta ya respondida no se califica nada: las
-      // flechas llevan a un modo de solo lectura.
-      if (state.isBrowsing) {
         return;
       }
 
@@ -694,11 +551,11 @@ export default function StudySessionPage({ initialState }: StudySessionPageProps
         </div>
       </header>
 
-      <StudyCounters counts={counts} elapsedMs={elapsedMs} answered={answers.length} />
+      <StudyCounters counts={counts} answered={Math.max(session.totalCards, answers.length)} />
 
-      {unsyncedCount > 0 && (
+      {unsyncedCount > 0 && !isSyncing && (
         <p className="text-center text-xs text-secondary-foreground">
-          {unsyncedCount} respuesta(s) se guardarán al terminar la cola.
+          {unsyncedCount} respuesta(s) pendientes de guardar.
         </p>
       )}
 
@@ -723,7 +580,7 @@ export default function StudySessionPage({ initialState }: StudySessionPageProps
             {unsyncedCount > 0 && (
               <button
                 type="button"
-                onClick={() => void syncAnswers()}
+                onClick={finishSession}
                 disabled={isSyncing}
                 className="rounded-lg border border-red-500 px-4 py-2 text-xs font-medium text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50"
               >
@@ -733,28 +590,10 @@ export default function StudySessionPage({ initialState }: StudySessionPageProps
 
             <button
               type="button"
-              onClick={() => router.push(`/study/summary/${sessionId}`)}
+              onClick={finishSession}
               className="rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
             >
               Ver resumen
-            </button>
-          </div>
-        </div>
-      ) : isWaiting ? (
-        <div className="flex flex-1 items-center justify-center rounded-xl border border-border bg-background p-8 text-center">
-          <div className="space-y-2">
-            <h2 className="text-lg font-semibold text-primary">Siguiente tarjeta en un momento</h2>
-            <p className="text-sm text-secondary-foreground">
-              Quedan {queue.length} tarjeta(s) esperando su paso de aprendizaje. Vuelve en{" "}
-              <strong className="font-mono text-primary">{waitingSeconds} s</strong>.
-            </p>
-            <button
-              type="button"
-              onClick={() => void finishSession()}
-              disabled={isSyncing}
-              className="rounded-lg border border-border px-4 py-2 text-xs font-medium text-primary transition-colors hover:bg-secondary disabled:opacity-50"
-            >
-              Terminar la sesión
             </button>
           </div>
         </div>
@@ -774,15 +613,12 @@ export default function StudySessionPage({ initialState }: StudySessionPageProps
             <StudyCardAudio
               card={activeCard}
               enabled={isAudioEnabled}
-              autoPlayKey={revealed || isBrowsing ? null : activeCard.id}
+              autoPlayKey={revealed ? null : activeCard.id}
             />
           )}
 
           {revealed && activeCard ? (
             <StudyYesNoBar
-              card={activeCard}
-              settings={initialState.srsSettings}
-              isCramMode={session.isCramMode}
               disabled={isBusy}
               onRate={handleRate}
             />
@@ -793,14 +629,6 @@ export default function StudySessionPage({ initialState }: StudySessionPageProps
             </p>
           )}
 
-          {browsedCard && (
-            <div className="rounded-xl border border-border bg-secondary/40 p-4">
-              <p className="mb-2 text-xs font-medium uppercase tracking-wide text-secondary-foreground">
-                Revisando ({answers[reviewIndex as number]?.rating}) · pulsa la flecha derecha para volver
-              </p>
-              <StudyCardFace card={browsedCard} revealed />
-            </div>
-          )}
         </>
       )}
 
@@ -808,7 +636,6 @@ export default function StudySessionPage({ initialState }: StudySessionPageProps
         <span>
           Atajos: <kbd className="font-mono">espacio</kbd> revelar ·{" "}
           <kbd className="font-mono">S</kbd> sí · <kbd className="font-mono">N</kbd> no ·{" "}
-          <kbd className="font-mono">←</kbd>/<kbd className="font-mono">→</kbd> recorrer ·{" "}
           <kbd className="font-mono">Esc</kbd> pausar
         </span>
         <span>

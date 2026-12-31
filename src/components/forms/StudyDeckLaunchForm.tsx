@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { STUDY_SESSION_SIZE } from "@/constants/study";
 import { z } from "zod";
 import { startStudySessionAction } from "@/server/actions";
 import { getErrorMessage, isError, isSuccess } from "@/lib/orpc";
@@ -12,8 +13,6 @@ const launchFormSchema = z.object({
   isCramMode: z.boolean(),
 });
 
-const CHECKBOX_CLASS = "h-4 w-4 rounded border-border text-primary focus:ring-primary";
-
 interface StudyDeckLaunchFormProps {
   deckId: string;
   deckName: string;
@@ -21,8 +20,7 @@ interface StudyDeckLaunchFormProps {
 }
 
 /**
- * Arranque de la sesión de un mazo (RF-001). No hay cupos ni número máximo de
- * tarjetas: se estudia el mazo entero tantas veces como se quiera. Es uncontrolled:
+ * Arranque de la sesión de un mazo (RF-001). El formulario es uncontrolled y
  * los valores viajan en el `FormData` y se validan en el cliente antes de llamar a
  * la acción.
  */
@@ -49,7 +47,7 @@ export default function StudyDeckLaunchForm({
 
     const parsed = launchFormSchema.safeParse({
       deckId: String(formData.get("deckId") ?? ""),
-      isCramMode: formData.get("isCramMode") === "on",
+      isCramMode: false,
     });
 
     if (!parsed.success) {
@@ -103,17 +101,10 @@ export default function StudyDeckLaunchForm({
       <div>
         <h2 className="text-sm font-semibold text-primary">Estudiar {deckName}</h2>
         <p className="mt-1 text-sm text-secondary-foreground">
-          {formatNumber(cardCount)} tarjeta
-          {cardCount === 1 ? "" : "s"} en esta sesión, empezando por
-          las que menos has estudiado. Sin límite de sesiones ni de tarjetas.
+          {formatNumber(Math.min(cardCount, STUDY_SESSION_SIZE))} tarjeta
+          {cardCount === 1 ? "" : "s"} por sesión. Primero las nuevas y luego las menos
+          estudiadas. Si ya las has aprendido todas, la selección es aleatoria.
         </p>
-      </div>
-
-      <div className="flex flex-wrap gap-6">
-        <label className="flex items-center gap-2 text-sm text-primary">
-          <input type="checkbox" name="isCramMode" className={CHECKBOX_CLASS} />
-          Modo repaso (no cambia las fechas)
-        </label>
       </div>
 
       <button

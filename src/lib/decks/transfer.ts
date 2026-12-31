@@ -1,3 +1,4 @@
+import { basicSides } from "@/lib/cards/cloze";
 import { z } from "zod";
 import { tokenizeCsv } from "@/lib/csv";
 import { MAX_DECK_NAME_LENGTH } from "@/lib/validation/deck";
@@ -7,7 +8,6 @@ export const EXPORT_CSV_HEADERS = [
   "deckPath",
   "front",
   "back",
-  "cardType",
   "imageUrl",
   "audioUrl",
   "colorTag",
@@ -17,7 +17,6 @@ export const EXPORT_CSV_HEADERS = [
 export interface TransferCard {
   front: string;
   back: string;
-  cardType: string;
   imageUrl: string | null;
   audioUrl: string | null;
   colorTag: string | null;
@@ -71,9 +70,7 @@ function normalizeCard(raw: unknown, location: string): TransferCard {
   }
 
   return {
-    front: parsed.data.front,
-    back: parsed.data.back,
-    cardType: parsed.data.cardType && parsed.data.cardType.length > 0 ? parsed.data.cardType : "basic",
+    ...basicSides(parsed.data),
     imageUrl: parsed.data.imageUrl || null,
     audioUrl: parsed.data.audioUrl || null,
     colorTag: parsed.data.colorTag || null,
@@ -118,7 +115,6 @@ export function serializeCsv(rows: CsvExportRow[]): string {
         csvCell(deckPath),
         csvCell(card.front),
         csvCell(card.back),
-        csvCell(card.cardType),
         csvCell(card.imageUrl),
         csvCell(card.audioUrl),
         csvCell(card.colorTag),

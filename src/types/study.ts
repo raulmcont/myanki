@@ -1,4 +1,4 @@
-import type { CardStatus, CardType } from "@/constants/cards";
+import type { CardStatus } from "@/constants/cards";
 import type { SrsRating } from "@/constants/srs";
 import type { StudyCountBucket, StudySessionStatus } from "@/constants/study";
 import type { CardColorTag, CardExtraFields } from "@/types/card";
@@ -23,7 +23,6 @@ export interface StudyCardView {
   id: string;
   deckId: string;
   deckName: string;
-  cardType: CardType;
   front: string;
   back: string;
   extraFields: CardExtraFields;
@@ -242,8 +241,8 @@ export interface StudyOverview {
  * completo con su estado para que el usuario sepa qué va a encontrar.
  */
 export interface StudyDeckCardView {
+  lastRating: string | null;
   id: string;
-  cardType: CardType;
   front: string;
   back: string;
   extraFields: CardExtraFields;

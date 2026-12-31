@@ -30,8 +30,7 @@ export function isStudySessionStatus(value: string): value is StudySessionStatus
   return (STUDY_SESSION_STATUSES as readonly string[]).includes(value);
 }
 
-/** Frecuencia de refresco del temporizador y de la cola de aprendizaje (RF-014). */
-export const STUDY_TIMER_INTERVAL_MS = 1000;
+export const STUDY_SESSION_SIZE = 20;
 
 /**
  * Tope de respuestas por lote. La interfaz de estudio calcula el SRS en el

@@ -1,31 +1,3 @@
-export const CARD_TYPES = ["basic", "cloze", "optional"] as const;
-
-export type CardType = (typeof CARD_TYPES)[number];
-
-export interface CardTypeOption {
-  value: CardType;
-  label: string;
-  hint: string;
-}
-
-export const CARD_TYPE_OPTIONS: CardTypeOption[] = [
-  {
-    value: "basic",
-    label: "Básica",
-    hint: "Anverso → Reverso. La opción por defecto.",
-  },
-  {
-    value: "optional",
-    label: "Opcional",
-    hint: "Básica con un campo de pronunciación opcional.",
-  },
-  {
-    value: "cloze",
-    label: "Cloze",
-    hint: 'Anverso con huecos {{c1::texto}} que se rellenan al estudiar.',
-  },
-];
-
 /** Estados de aprendizaje que hereda el módulo de scheduling (`card_scheduling`). */
 export const CARD_STATUSES = ["new", "learning", "review", "relearning"] as const;
 
@@ -109,10 +81,6 @@ export const CARD_COLOR_LABELS: Record<CardColorTag, string> = {
   purple: "Morado",
 };
 
-export function isCardType(value: string): value is CardType {
-  return (CARD_TYPES as readonly string[]).includes(value);
-}
-
 export function isCardStatus(value: string): value is CardStatus {
   return (CARD_STATUSES as readonly string[]).includes(value);
 }
@@ -123,10 +91,6 @@ export function isCardStatusFilter(value: string): value is CardStatusFilter {
 
 export function isCardColorTag(value: string): value is CardColorTag {
   return (CARD_COLOR_TAGS as readonly string[]).includes(value);
-}
-
-export function getCardTypeLabel(value: string): string {
-  return CARD_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? value;
 }
 
 export function getCardColorOption(value: string | null | undefined): CardColorOption | null {

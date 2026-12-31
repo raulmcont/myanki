@@ -30,6 +30,7 @@ import {
   toQueueItem,
   toStudyCardView,
   toStudyDailyStatEntry,
+  latestStudyReview,
   toStudyDeckCardView,
   toStudyHistoryEntry,
   toStudySessionView,
@@ -89,6 +90,7 @@ function toIsoDay(date: Date): string {
 /* ------------------------------------------------------------------------- */
 
 const candidateSelect = {
+  reviews: latestStudyReview,
   id: true,
   scheduling: {
     select: {
@@ -102,10 +104,7 @@ const candidateSelect = {
 type CandidateRow = Prisma.CardGetPayload<{ select: typeof candidateSelect }>;
 
 /**
- * Tarjetas candidatas a entrar en la cola: todas las no suspendidas del ámbito
- * elegido, sin filtro de vencimiento ni cupo diario. El usuario puede estudiar el
- * mazo tantas veces como quiera, así que la cola no se recorta: lo único que se
- * excluye son las tarjetas sin scheduling, que no se pueden calificar.
+ * Cargamos todas las candidatas antes de seleccionar las de esta sesión.
  */
 async function loadCandidates(options: {
   userId: string;
@@ -126,6 +125,7 @@ async function loadCandidates(options: {
       ? [
           {
             cardId: row.id,
+            lastRating: row.reviews[0]?.rating,
             status: row.scheduling.status as StudyQueueCandidate["status"],
             // Repeticiones + lapsos = veces reales que se ha estudiado la tarjeta.
             studyCount: row.scheduling.repetitions + row.scheduling.lapses,
@@ -322,9 +322,7 @@ async function closeOpenSessions(userId: string, now: Date): Promise<void> {
 /**
  * Arranca una sesión de estudio sobre el mazo elegido (RF-001).
  *
- * La cola son todas las tarjetas no suspendidas del ámbito, ordenadas por las que
- * menos se han estudiado. No hay cupos ni tope por sesión: se puede repetir el
- * mazo tantas veces como se quiera y cada sesión sale con un orden distinto.
+ * Cada sesión recibe su propia selección de tarjetas. No hay límite diario.
  */
 export async function startStudySession(
   userId: string,

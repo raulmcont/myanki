@@ -2,15 +2,13 @@
 
 import { useRef, useState } from "react";
 import { z } from "zod";
-import { CARD_TYPE_OPTIONS, type CardColorTag, type CardType } from "@/constants/cards";
+import type { CardColorTag } from "@/constants/cards";
 import { createCardAction, updateCardAction } from "@/server/actions";
 import { getErrorMessage, isError, isSuccess } from "@/lib/orpc";
-import { hasCloze, listClozeIndexes } from "@/lib/cards/cloze";
 import {
   cardBackSchema,
   cardExtraFieldsSchema,
   cardSideSchema,
-  cardTypeSchema,
 } from "@/lib/validation/card";
 import CardExtraFieldsEditor, {
   toExtraFieldDrafts,
@@ -24,7 +22,6 @@ import type { CardListItem } from "@/types/card";
 import type { LanguageRef } from "@/types/language";
 
 const cardFormSchema = z.object({
-  cardType: cardTypeSchema,
   front: cardSideSchema,
   back: cardBackSchema,
   extraFields: cardExtraFieldsSchema,
@@ -32,7 +29,6 @@ const cardFormSchema = z.object({
 
 export interface CardFormInitialValues {
   id?: string;
-  cardType: CardType;
   front: string;
   back: string;
   extraFields: Record<string, string>;
@@ -92,7 +88,6 @@ export default function CardForm({
   onSuccess,
   onCancel,
 }: CardFormProps) {
-  const [cardType, setCardType] = useState<CardType>(initialValues?.cardType ?? "basic");
   const [front, setFront] = useState(initialValues?.front ?? "");
   const [extraFields, setExtraFields] = useState<ExtraFieldDraft[]>(
     toExtraFieldDrafts(initialValues?.extraFields ?? {})
@@ -110,19 +105,14 @@ export default function CardForm({
   const keepOpenRef = useRef(false);
 
   const hasError = (field: string) => (fieldErrors[field]?.length ?? 0) > 0;
-  const clozeIndexes = cardType === "cloze" ? listClozeIndexes(front) : [];
-  const missingCloze = cardType === "cloze" && !hasCloze(front);
   // El anverso va siempre en el idioma del mazo, así que se dice en la etiqueta:
   // "Anverso (🇫🇷 Francés)". Si el mazo no tiene idioma, la etiqueta no lo menciona.
   const languageLabel = deckLanguage ? formatLanguageName(deckLanguage) : null;
   const frontLabel =
-    cardType === "cloze"
-      ? `Anverso (${languageLabel ? `${languageLabel}, ` : ""}texto con huecos)`
-      : `Anverso${languageLabel ? ` (${languageLabel})` : ""}`;
+    `Anverso${languageLabel ? ` (${languageLabel})` : ""}`;
 
   function resetForNextCard() {
     formRef.current?.reset();
-    setCardType("basic");
     setFront("");
     setExtraFields([]);
     setMedia({ imageUrl: null, audioUrl: null });
@@ -143,7 +133,6 @@ export default function CardForm({
     const formData = new FormData(event.currentTarget);
 
     const values = {
-      cardType,
       front,
       back: String(formData.get("back") ?? ""),
       extraFields: extraFields.map((field) => ({ key: field.key.trim(), value: field.value.trim() })),
@@ -164,19 +153,11 @@ export default function CardForm({
       return;
     }
 
-    if (parsed.data.cardType === "cloze" && !hasCloze(parsed.data.front)) {
-      setFieldErrors({
-        front: ["Una tarjeta cloze necesita al menos un borrado con el formato {{c1::texto}}"],
-      });
-      return;
-    }
-
     setFieldErrors({});
     setIsLoading(true);
 
     const input = {
       deckId,
-      cardType: parsed.data.cardType,
       front: parsed.data.front,
       back: parsed.data.back,
       extraFields: parsed.data.extraFields,
@@ -233,31 +214,6 @@ export default function CardForm({
         </div>
       )}
 
-      <div>
-        <label htmlFor="card-type" className={LABEL_CLASS}>
-          Tipo de tarjeta
-        </label>
-        <select
-          id="card-type"
-          name="cardType"
-          value={cardType}
-          onChange={(event) => setCardType(event.target.value as CardType)}
-          aria-invalid={hasError("cardType")}
-          aria-describedby="card-type-hint"
-          className={`mt-1 ${INPUT_CLASS} ${hasError("cardType") ? ERROR_INPUT_CLASS : ""}`}
-        >
-          {CARD_TYPE_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <p id="card-type-hint" className="mt-1 text-xs text-secondary-foreground">
-          {CARD_TYPE_OPTIONS.find((option) => option.value === cardType)?.hint}
-        </p>
-        <FieldErrors id="card-type-errors" errors={fieldErrors.cardType} />
-      </div>
-
       <div className="grid gap-4 lg:grid-cols-2">
         <div>
           <label htmlFor="card-front" className={LABEL_CLASS}>
@@ -275,20 +231,6 @@ export default function CardForm({
             aria-describedby={hasError("front") ? "card-front-errors" : undefined}
             className={`mt-1 font-mono text-sm ${INPUT_CLASS} ${hasError("front") ? ERROR_INPUT_CLASS : ""}`}
           />
-          {cardType === "cloze" && (
-            <p className="mt-1 text-xs text-secondary-foreground">
-              Escribe los huecos como <code className="font-mono">{"{{c1::texto}}"}</code>.{" "}
-              {clozeIndexes.length > 0 ? (
-                <>
-                  Esta tarjeta tiene {clozeIndexes.length} borrado
-                  {clozeIndexes.length === 1 ? "" : "s"}:{" "}
-                  {clozeIndexes.map((index) => index).join(", ")}.
-                </>
-              ) : (
-                "Aún no has marcado ningún borrado."
-              )}
-            </p>
-          )}
           {languageLabel && (
             <p className="mt-1 text-xs text-secondary-foreground">
               En el anverso va el texto en {languageLabel}; en el reverso, su traducción.
@@ -299,7 +241,7 @@ export default function CardForm({
 
         <div>
           <label htmlFor="card-back" className={LABEL_CLASS}>
-            {cardType === "cloze" ? "Reverso (contexto opcional)" : "Reverso"}
+            Reverso
           </label>
           <textarea
             id="card-back"
@@ -321,13 +263,7 @@ export default function CardForm({
             Vista previa del anverso
           </summary>
           <div className="mt-3 space-y-2">
-            {missingCloze ? (
-              <p className="text-sm font-medium text-red-600">
-                El anverso de una tarjeta cloze debe incluir al menos un borrado.
-              </p>
-            ) : (
-              <CardPreview front={front} isCloze={cardType === "cloze"} />
-            )}
+            <CardPreview front={front} />
           </div>
         </details>
       )}

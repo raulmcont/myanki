@@ -1,7 +1,7 @@
 "use client";
 
 import { STUDY_COUNT_LABELS, type StudyCountBucket } from "@/constants/study";
-import { formatDuration, formatNumber } from "@/lib/format";
+import { formatNumber } from "@/lib/format";
 import type { StudyQueueCounts } from "@/types/study";
 
 const BUCKET_CLASSES: Record<StudyCountBucket, string> = {
@@ -14,17 +14,11 @@ const BUCKETS: StudyCountBucket[] = ["new", "learning", "review"];
 
 interface StudyCountersProps {
   counts: StudyQueueCounts;
-  /** Tiempo transcurrido de la sesión, en milisegundos (RF-014). */
-  elapsedMs: number;
   /** Tarjetas ya contestadas en la sesión. */
   answered: number;
 }
 
-/**
- * Cabecera de la sesión: cuántas tarjetas quedan por tipo y cuánto tiempo lleva el
- * usuario estudiando (RF-012, RF-013, RF-014).
- */
-export default function StudyCounters({ counts, elapsedMs, answered }: StudyCountersProps) {
+export default function StudyCounters({ counts, answered }: StudyCountersProps) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -46,9 +40,6 @@ export default function StudyCounters({ counts, elapsedMs, answered }: StudyCoun
       <div className="flex items-center gap-4 text-xs text-secondary-foreground">
         <span>
           Respondidas: <strong className="font-semibold text-primary">{formatNumber(answered)}</strong>
-        </span>
-        <span className="font-mono text-sm text-primary" aria-label="Tiempo de sesión">
-          {formatDuration(elapsedMs)}
         </span>
       </div>
     </div>

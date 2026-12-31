@@ -2,7 +2,6 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { protectedProcedure } from "@/server/procedures";
 import { deleteMedia, saveMedia } from "@/lib/storage";
-import { hasCloze } from "@/lib/cards/cloze";
 import { parseBatchCards } from "@/lib/cards/batch";
 import { buildCardListWhere, buildCardOrderBy } from "@/lib/cards/query";
 import { extraFieldsToJson, normalizeExtraFields } from "@/lib/cards/extra-fields";
@@ -93,18 +92,6 @@ async function getOwnedDeck(userId: string, deckId: string): Promise<{ id: strin
 }
 
 /**
- * Valida que el anverso tenga sentido para el tipo de tarjeta: una cloze sin
- * ningún `{{c1::...}}` no se puede estudiar en el módulo de SRS.
- */
-function assertCardTypeIsUsable(cardType: string, front: string): void {
-  if (cardType === "cloze" && !hasCloze(front)) {
-    throw new Error(
-      'Una tarjeta cloze necesita al menos un borrado en el anverso, con el formato {{c1::texto}}'
-    );
-  }
-}
-
-/**
  * Adjunta una tarjeta nueva. El registro de `card_scheduling` se crea siempre en
  * la misma transacción: el módulo de estudio y las estadísticas del mazo asumen
  * que toda tarjeta tiene exactamente uno.
@@ -113,7 +100,6 @@ async function createCard(
   userId: string,
   data: {
     deckId: string;
-    cardType: string;
     front: string;
     back: string;
     extraFields: Prisma.InputJsonObject;
@@ -127,7 +113,6 @@ async function createCard(
     data: {
       userId,
       deckId: data.deckId,
-      cardType: data.cardType,
       front: data.front,
       back: data.back,
       extraFields: data.extraFields,
@@ -282,11 +267,9 @@ export const cardsRouter = {
       const userId = context.user.id;
 
       await getOwnedDeck(userId, input.deckId);
-      assertCardTypeIsUsable(input.cardType, input.front);
 
       const card = await createCard(userId, {
         deckId: input.deckId,
-        cardType: input.cardType,
         front: input.front,
         back: input.back,
         extraFields: extraFieldsToJson(input.extraFields),
@@ -312,11 +295,9 @@ export const cardsRouter = {
       // necesita saber exactamente qué líneas fallaron para corregirlas.
       const created = await Promise.all(
         parsed.cards.map((draft) => {
-          assertCardTypeIsUsable(input.cardType, draft.front);
 
           return createCard(userId, {
             deckId: input.deckId,
-            cardType: input.cardType,
             front: draft.front,
             back: draft.back,
             extraFields: {},
@@ -345,18 +326,10 @@ export const cardsRouter = {
         await getOwnedDeck(userId, input.deckId);
       }
 
-      const nextFront = input.front ?? current.front;
-      const nextCardType = input.cardType ?? current.cardType;
-
-      assertCardTypeIsUsable(nextCardType, nextFront);
-
       const data: Prisma.CardUpdateInput = {};
 
-      if (input.cardType !== undefined) {
-        data.cardType = input.cardType;
-      }
-
       if (input.front !== undefined) {
+        data.cardType = "basic";
         data.front = input.front;
       }
 

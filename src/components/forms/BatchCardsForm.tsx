@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CARD_TYPE_OPTIONS, type CardType } from "@/constants/cards";
 import { createCardsBatchAction } from "@/server/actions";
 import { getErrorMessage, isError, isSuccess } from "@/lib/orpc";
 import { parseBatchCards } from "@/lib/cards/batch";
@@ -52,7 +51,6 @@ export default function BatchCardsForm({
   onCancel,
 }: BatchCardsFormProps) {
   const [content, setContent] = useState("");
-  const [cardType, setCardType] = useState<CardType>("basic");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,7 +63,7 @@ export default function BatchCardsForm({
     setIsLoading(true);
 
     try {
-      const result = await createCardsBatchAction({ deckId, content, cardType });
+      const result = await createCardsBatchAction({ deckId, content });
 
       if (isError(result)) {
         setError(getErrorMessage(result[1].message, "No se pudieron crear las tarjetas"));
@@ -82,7 +80,6 @@ export default function BatchCardsForm({
     }
   }
 
-  const typeHint = CARD_TYPE_OPTIONS.find((option) => option.value === cardType)?.hint;
   const languageName = deckLanguage?.name ?? null;
   const exampleHeader = buildExampleHeader(languageName);
   const example = buildExample(languageName);
@@ -116,26 +113,6 @@ export default function BatchCardsForm({
           vacías también. Máximo {MAX_BATCH_CARDS} tarjetas.
         </p>
         <pre className="mt-2 overflow-x-auto whitespace-pre font-mono text-[11px] text-primary">{example}</pre>
-      </div>
-
-      <div>
-        <label htmlFor="batch-card-type" className="block text-sm font-medium text-primary">
-          Tipo de tarjeta
-        </label>
-        <select
-          id="batch-card-type"
-          name="cardType"
-          value={cardType}
-          onChange={(event) => setCardType(event.target.value as CardType)}
-          className={`mt-1 ${INPUT_CLASS}`}
-        >
-          {CARD_TYPE_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <p className="mt-1 text-xs text-secondary-foreground">{typeHint}</p>
       </div>
 
       <div>

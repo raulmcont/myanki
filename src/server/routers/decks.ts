@@ -1,3 +1,4 @@
+import { basicSides } from "@/lib/cards/cloze";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { protectedProcedure } from "@/server/procedures";
@@ -246,7 +247,15 @@ async function buildTransferDeck(
     // importar el mismo JSON en otro usuario con otro catálogo de idiomas.
     languageCode: deck.language?.code ?? null,
     isArchived: deck.isArchived,
-    cards,
+    cards: cards.map(function (card) {
+      return {
+        ...basicSides(card),
+        imageUrl: card.imageUrl,
+        audioUrl: card.audioUrl,
+        colorTag: card.colorTag,
+        isSuspended: card.isSuspended,
+      };
+    }),
   };
 }
 
@@ -531,7 +540,6 @@ export const decksRouter = {
             data: {
               deckId: targetDeck.id,
               userId,
-              cardType: card.cardType,
               front: card.front,
               back: card.back,
               imageUrl: card.imageUrl,
@@ -557,7 +565,7 @@ export const decksRouter = {
             where: { id: existing.id },
             data: {
               back: card.back,
-              cardType: card.cardType,
+              cardType: "basic",
               imageUrl: card.imageUrl,
               audioUrl: card.audioUrl,
               colorTag: card.colorTag,
@@ -574,7 +582,6 @@ export const decksRouter = {
           data: {
             deckId: targetDeck.id,
             userId,
-            cardType: card.cardType,
             front: copyFront,
             back: card.back,
             imageUrl: card.imageUrl,

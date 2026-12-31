@@ -77,7 +77,7 @@ export const SRS_YES_NO_OPTIONS: SrsYesNoOption[] = [
   {
     value: "yes",
     label: "Sí",
-    hint: "Me la sé: la próxima vez saldrá más adelante.",
+    hint: "Me la sé",
     rating: "good",
     shortcuts: ["s", "1"],
     buttonClassName: "bg-green-600 text-white hover:bg-green-700",
@@ -85,7 +85,7 @@ export const SRS_YES_NO_OPTIONS: SrsYesNoOption[] = [
   {
     value: "no",
     label: "No",
-    hint: "No me la sé: volverá a salir en un rato.",
+    hint: "No me la sé",
     rating: "again",
     shortcuts: ["n", "2"],
     buttonClassName: "bg-red-500 text-white hover:bg-red-600",

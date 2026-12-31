@@ -124,3 +124,17 @@ export function toPlainText(text: string): string {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+/** Convierte tarjetas antiguas sin modificar el original en la base de datos. */
+export function basicSides(card: { front: string; back: string; cardType?: string }) {
+  const { front, back } = card;
+  if (card.cardType !== "cloze" || !hasCloze(front)) {
+    return { front, back };
+  }
+
+  const answer = front.replace(CLOZE_PATTERN, "$2");
+  return {
+    front: hideClozeDeletions(front),
+    back: back ? answer + "\n\n" + back : answer,
+  };
+}

@@ -29,7 +29,6 @@ export default function CardEditorModal({
         deckLanguage={deckLanguage}
         initialValues={{
           id: card.id,
-          cardType: card.cardType,
           front: card.front,
           back: card.back,
           extraFields: card.extraFields,

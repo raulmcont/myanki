@@ -64,9 +64,8 @@ export default function StudyPage({ overview }: StudyPageProps) {
       <header className="space-y-2">
         <h1 className="text-2xl font-bold text-primary sm:text-3xl">Estudio</h1>
         <p className="max-w-3xl text-sm text-secondary-foreground">
-          Elige un mazo para ver todas sus tarjetas y studiedo. Cada sesión empieza por las
-          tarjetas que menos has estudiado y el orden cambia en cada intento, así que puedes
-          repetir el mazo cuantas veces quieras.
+          Elige un mazo para ver sus tarjetas y empezar a estudiar. Puedes repetir
+          el mazo tantas veces como quieras.
         </p>
       </header>
 

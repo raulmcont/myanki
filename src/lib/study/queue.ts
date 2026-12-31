@@ -1,5 +1,5 @@
 import type { CardStatus } from "@/constants/cards";
-import { STUDY_STATUS_TO_BUCKET, type StudyCountBucket } from "@/constants/study";
+import { STUDY_SESSION_SIZE, STUDY_STATUS_TO_BUCKET, type StudyCountBucket } from "@/constants/study";
 import type { StudyQueueCounts } from "@/types/study";
 
 /**
@@ -8,6 +8,7 @@ import type { StudyQueueCounts } from "@/types/study";
  */
 export interface StudyQueueCandidate {
   cardId: string;
+  lastRating?: string;
   status: CardStatus;
   /**
    * Cuántas veces se ha estudiado ya la tarjeta (`repetitions + lapses`). Es la
@@ -57,19 +58,23 @@ export function shuffle<T>(items: readonly T[]): T[] {
   return result;
 }
 
-/**
- * Orden de la cola de una sesión: primero las tarjetas que menos se han
- * estudiado y, dentro de cada grupo, orden aleatorio.
- *
- * Se mezcla antes de ordenar a propósito. `Array.prototype.sort` es estable, así
- * que el orden aleatorio previo se conserva entre las tarjetas que empatan en
- * `studyCount`: las menos estudiadas siempre van primero, pero nunca en el mismo
- * orden dentro de un grupo.
- */
+/** Selecciona una sesión sin repetir tarjetas y desempata al azar. */
 export function orderStudyQueue(
   candidates: readonly StudyQueueCandidate[]
 ): StudyQueueCandidate[] {
-  return shuffle(candidates).sort((a, b) => a.studyCount - b.studyCount);
+  const shuffled = shuffle(candidates);
+  const allLearned = shuffled.every(function (card) {
+    if (!card.lastRating) return card.status === "review";
+    return card.lastRating === "good" || card.lastRating === "easy";
+  });
+
+  if (!allLearned) {
+    shuffled.sort(function (a, b) {
+      return Number(b.status === "new") - Number(a.status === "new") || a.studyCount - b.studyCount;
+    });
+  }
+
+  return shuffled.slice(0, STUDY_SESSION_SIZE);
 }
 
 /** Porcentaje de acierto: (Good + Easy) / Total (RF-015). */

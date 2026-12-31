@@ -1,7 +1,6 @@
 "use client";
 
 import Markdown from "@/components/ui/Markdown";
-import { hideClozeDeletions } from "@/lib/cards/cloze";
 import { getCardColorOption } from "@/constants/cards";
 import type { StudyCardView } from "@/types/study";
 
@@ -67,14 +66,8 @@ interface StudyCardFaceProps {
 
 /**
  * Contenido de la tarjeta que se estudia.
- *
- * En las tarjetas cloze el anverso oculta los borrados (`[...]`) y el reverso los
- * enseña, que es el formato con el que el usuario las creó. El reproductor de
- * audio no se incluye aquí a propósito: se pinta fuera del botón que revela la
- * respuesta para que space o clic no disparen también el audio.
  */
 export default function StudyCardFace({ card, revealed }: StudyCardFaceProps) {
-  const isCloze = card.cardType === "cloze";
   const color = getCardColorOption(card.colorTag);
 
   return (
@@ -84,28 +77,17 @@ export default function StudyCardFace({ card, revealed }: StudyCardFaceProps) {
         {color && (
           <span className={`rounded-full px-2 py-0.5 font-medium ${color.badgeClassName}`}>{color.label}</span>
         )}
-        {isCloze && (
-          <span className="rounded-full bg-blue-100 px-2 py-0.5 font-medium text-blue-700">Cloze</span>
-        )}
       </div>
 
       <Face label="Anverso">
         <div className="text-lg leading-relaxed text-primary sm:text-xl">
-          <Markdown>{isCloze ? hideClozeDeletions(card.front) : card.front}</Markdown>
+          <Markdown>{card.front}</Markdown>
         </div>
         {card.imageUrl && <CardImage url={card.imageUrl} />}
       </Face>
 
       {revealed && (
         <div className="mt-5 space-y-4 border-t border-border pt-5">
-          {isCloze && (
-            <Face label="Respuesta">
-              <div className="text-lg leading-relaxed text-primary sm:text-xl">
-                <Markdown>{card.front}</Markdown>
-              </div>
-            </Face>
-          )}
-
           {card.back.trim().length > 0 && (
             <Face label="Reverso">
               <div className="text-lg leading-relaxed text-primary sm:text-xl">

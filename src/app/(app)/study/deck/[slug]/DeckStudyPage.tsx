@@ -69,7 +69,7 @@ export default function DeckStudyPage({ deck, cards }: DeckStudyPageProps) {
         </div>
       </header>
 
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <StatCard
           label="Tarjetas"
           value={formatNumber(deck.stats.total)}
@@ -90,6 +90,11 @@ export default function DeckStudyPage({ deck, cards }: DeckStudyPageProps) {
           label="Aprendidas"
           value={formatNumber(cards.counts.review)}
           hint="Con intervalo de días"
+        />
+        <StatCard
+          label="Olvidadas"
+          value={formatNumber(cards.counts.forgotten)}
+          hint="Última respuesta incorrecta"
         />
       </section>
 

@@ -37,7 +37,13 @@ function CardRow({ card }: { card: StudyDeckCardView }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-3 text-xs text-secondary-foreground">
-        <CardStatusBadge status={card.isSuspended ? "suspended" : card.status} />
+        {!card.isSuspended && card.lastRating === "again" ? (
+          <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-medium text-red-700">
+            Olvidada
+          </span>
+        ) : (
+          <CardStatusBadge status={card.isSuspended ? "suspended" : card.status} />
+        )}
         <span>
           Estudios: <strong className="font-semibold text-primary">{formatNumber(card.studyCount)}</strong>
         </span>

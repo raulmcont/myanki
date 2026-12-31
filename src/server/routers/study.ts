@@ -9,6 +9,7 @@ import {
   STUDY_RATING_COUNTER_FIELD,
 } from "@/constants/study";
 import type { SrsRating } from "@/constants/srs";
+import type { CardStatus } from "@/constants/cards";
 import { countBuckets, orderStudyQueue, toAccuracy, type StudyQueueCandidate } from "@/lib/study/queue";
 import {
   applySrsReview,
@@ -168,10 +169,18 @@ export async function getStudyDeckCards(
     return view ? [view] : [];
   });
 
-  return {
-    cards,
-    counts: countBuckets(cards.filter((card) => !card.isSuspended).map((card) => card.status)),
-  };
+  const statuses: CardStatus[] = [];
+  let forgotten = 0;
+  for (const card of cards) {
+    if (card.isSuspended) continue;
+    if (card.lastRating === "again") {
+      forgotten++;
+    } else {
+      statuses.push(card.status);
+    }
+  }
+
+  return { cards, counts: { ...countBuckets(statuses), forgotten } };
 }
 
 /* ------------------------------------------------------------------------- */

@@ -262,7 +262,7 @@ export interface StudyDeckCardView {
 /** Listado completo de tarjetas de un mazo, para la pantalla de estudio. */
 export interface StudyDeckCardsResult {
   cards: StudyDeckCardView[];
-  counts: StudyQueueCounts;
+  counts: StudyQueueCounts & { forgotten: number };
 }
 
 export interface StudyHistoryEntry {

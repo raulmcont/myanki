@@ -59,6 +59,10 @@ export const deleteDeckAction = createSafeAction({
   procedure: router.decks.remove,
 });
 
+export const clipboardCardsAction = createSafeAction({
+  procedure: router.decks.clipboardCards,
+});
+
 export const exportDeckAction = createSafeAction({
   procedure: router.decks.export,
 });

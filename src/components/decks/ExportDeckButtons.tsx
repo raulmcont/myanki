@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { exportDeckAction } from "@/server/actions";
+import CopyCsvDialog from "./CopyCsvDialog";
+import type { ClipboardDeck } from "@/lib/decks/clipboard";
+import { clipboardCardsAction, exportDeckAction } from "@/server/actions";
 import { getErrorMessage, isError } from "@/lib/orpc";
 import { downloadFile } from "@/lib/download";
 
@@ -13,7 +15,6 @@ const labels = {
   json: "JSON",
   csv: "CSV",
   copy: "Copiar CSV",
-  least: "Copiar CSV de las menos practicadas",
 };
 
 type ExportMode = keyof typeof labels;
@@ -21,6 +22,7 @@ type ExportMode = keyof typeof labels;
 export default function ExportDeckButtons({ deckId }: ExportDeckButtonsProps) {
   const [loading, setLoading] = useState<ExportMode | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [deck, setDeck] = useState<ClipboardDeck | null>(null);
   const [copied, setCopied] = useState(false);
 
   async function handleExport(mode: ExportMode) {
@@ -29,31 +31,26 @@ export default function ExportDeckButtons({ deckId }: ExportDeckButtonsProps) {
     setCopied(false);
 
     try {
-      const result = await exportDeckAction({
-        id: deckId,
-        format: mode === "copy" || mode === "least" ? "clipboard" : mode,
-        leastPracticed: mode === "least",
-      });
+      if (mode === "copy") {
+        const result = await clipboardCardsAction({ id: deckId });
+        if (isError(result)) {
+          setError(getErrorMessage(result[1].message, "No se pudieron cargar las tarjetas."));
+        } else if (!result[0].cards.length) {
+          setError("El mazo no tiene tarjetas para copiar.");
+        } else {
+          setDeck(result[0]);
+        }
+        return;
+      }
+
+      const result = await exportDeckAction({ id: deckId, format: mode });
       if (isError(result)) {
         setError(getErrorMessage(result[1].message, "No se pudo exportar el mazo"));
         return;
       }
 
       const { fileName, mimeType, content } = result[0];
-      if (mode === "copy" || mode === "least") {
-        if (result[0].cardCount === 0) {
-          setError("El mazo no tiene tarjetas para copiar.");
-          return;
-        }
-        try {
-          await navigator.clipboard.writeText(content);
-          setCopied(true);
-        } catch {
-          setError("No se pudo copiar. Revisa los permisos del portapapeles.");
-        }
-      } else {
-        downloadFile(fileName, mimeType, content);
-      }
+      downloadFile(fileName, mimeType, content);
     } catch {
       setError("No se pudo exportar el mazo.");
     } finally {
@@ -70,7 +67,6 @@ export default function ExportDeckButtons({ deckId }: ExportDeckButtonsProps) {
             <button
               key={mode}
               type="button"
-              title={mode === "least" ? "Incluye todas las tarjetas con el menor número de repasos" : undefined}
               onClick={function () { void handleExport(mode); }}
               disabled={loading !== null}
               className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-primary transition-colors hover:bg-secondary disabled:opacity-50"
@@ -80,6 +76,16 @@ export default function ExportDeckButtons({ deckId }: ExportDeckButtonsProps) {
           );
         })}
       </div>
+      {deck && (
+        <CopyCsvDialog
+          deck={deck}
+          onClose={function () { setDeck(null); }}
+          onCopied={function () {
+            setDeck(null);
+            setCopied(true);
+          }}
+        />
+      )}
       {copied && <p role="status" className="text-xs text-primary">CSV copiado al portapapeles.</p>}
       {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
     </div>
